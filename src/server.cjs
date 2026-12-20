@@ -417,6 +417,13 @@ function createHub(
     const pc = local && auth === pcKey
     assert(pc || (db.pair && digest(auth) === db.pair), 'Pair this device first.', 401)
     if (!pc) seen = Date.now()
+    if (name === 'desktop-notify') {
+      assert(pc, 'Only the desktop can send automation notifications.', 403)
+      assert(db.pair && valid(p.text, 1800) && p.text, 'Pair a phone before sending notifications.')
+      send('phone', p.text, false, { title: 'Windows automation' })
+      save()
+      return { ok: true }
+    }
     if (name === 'state') return p.stamp === stamp() ? { unchanged: true } : state(pc)
     if (name === 'result') {
       assert(!pc && job && job.id === p.id && valid(p.text, 500) && p.text, 'Request expired.')
@@ -602,10 +609,11 @@ function createHub(
 module.exports = { createHub }
 if (require.main === module) {
   const { server, pcKey } = createHub(
-    path.join(process.env.LOCALAPPDATA, 'AutomationHub'),
+    process.env.SYNK_TEST_DIR || path.join(process.env.LOCALAPPDATA, 'AutomationHub'),
     path.join(__dirname, 'web'),
+    process.env.SYNK_TEST_DIR ? 0 : 47831,
   )
-  server.on('listening', () => console.log('http://127.0.0.1:47831/#pc=' + pcKey))
+  server.on('listening', () => console.log('http://127.0.0.1:' + server.address().port + '/#pc=' + pcKey))
   process.stdin.resume()
   process.stdin.on('end', () => process.exit())
 }

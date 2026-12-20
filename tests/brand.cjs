@@ -9,7 +9,7 @@ async function run() {
   )
   try {
     const page = await browser.newPage({ viewport: { width: 1040, height: 830 } })
-    await page.goto(pathToFileURL('Synk Logo.html').href)
+    await page.goto(pathToFileURL('brand/Synk Logo.html').href)
     for (const width of [1040, 360]) {
       await page.setViewportSize({ width, height: 830 })
       assert(

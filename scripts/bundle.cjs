@@ -1,4 +1,4 @@
-require('./build-brand.cjs')
+require('./brand.cjs')
 const es = require('esbuild'),
   fs = require('fs')
 fs.mkdirSync('build/runtime/web', { recursive: true })

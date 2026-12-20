@@ -1,0 +1,22 @@
+Synk by N7   /   Windows + Android
+
+WINDOWS
+1. Exit Synk from its tray menu if running. Close the older Synk app before updating.
+2. Double-click Synk-Windows-Setup.exe. Choose Install, then Finish.
+3. Choose New workflow to create a Windows automation.
+   Existing TriggerN7 rules are copied once, disabled. Stop the old rules
+   before enabling the copies. Closing Synk keeps it running in the tray.
+4. Open Phone & devices for pairing, shared workflows and quick commands.
+   Use a Notification step with Also send to paired phone to forward alerts.
+
+ANDROID (optional)
+1. Copy Synk-Android.apk to your phone and open it to install.
+   You can also find it in Synk on Windows under Phone & devices > Devices > Show Android installer.
+2. Connect both devices to the same trusted Wi-Fi. Leave Synk open on the PC.
+3. On Windows, open Phone & devices > Devices, pick your Wi-Fi adapter and choose Show Android QR.
+4. On Android, open Synk and tap Scan QR code. Scan within two minutes.
+   Keep the QR private. It grants access to your workflows and approved actions.
+
+This test build is for Windows 10/11 x64 and Android 8 or newer.
+Windows setup is unsigned. The Android app is debug-signed.
+Only install files you trust.

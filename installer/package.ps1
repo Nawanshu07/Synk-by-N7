@@ -1,5 +1,6 @@
 param([string]$Compiler="$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
 $ErrorActionPreference='Stop'
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 if (!(Test-Path $Compiler)) { $Compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 $stage=Join-Path $PWD 'build\portable'
@@ -8,9 +9,19 @@ if(Test-Path $stage){
   $archive=Join-Path $PWD ('build\stage-'+[guid]::NewGuid())
   Move-Item -LiteralPath $stage -Destination $archive
 }
-New-Item -ItemType Directory -Force "$stage\runtime\web",dist | Out-Null
-Copy-Item Synk.exe,Synk.exe.config,README.md -Destination $stage
-Copy-Item build\runtime\hub.cjs,build\runtime\node.exe,build\runtime\Microsoft.Web.WebView2.Core.dll,build\runtime\Microsoft.Web.WebView2.WinForms.dll,build\runtime\WebView2Loader.dll -Destination "$stage\runtime"
+New-Item -ItemType Directory -Force "$stage\docs","$stage\runtime\web","$stage\Android",dist\Extras | Out-Null
+Copy-Item build\Synk.exe,build\Synk.exe.config,README.md,'docs\Start Here.txt' -Destination $stage
+Copy-Item docs\Automations.md,docs\desktop.png -Destination "$stage\docs"
+Copy-Item build\Synk-Android.apk -Destination "$stage\Android"
+$bootstrap = 'build\MicrosoftEdgeWebview2Setup.exe'
+if (!(Test-Path $bootstrap)) {
+  Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+}
+$signature = Get-AuthenticodeSignature -FilePath $bootstrap
+if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|, )CN=Microsoft Corporation(,|$)') {
+  throw 'WebView2 bootstrapper must be signed by Microsoft'
+}
+Copy-Item build\runtime\hub.cjs,build\runtime\node.exe,build\runtime\Microsoft.Web.WebView2.Core.dll,build\runtime\Microsoft.Web.WebView2.Wpf.dll,build\runtime\WebView2Loader.dll -Destination "$stage\runtime"
 Copy-Item build\runtime\web\app.css,build\runtime\web\app.js,build\runtime\web\index.html,build\runtime\web\icon.svg,build\runtime\web\synk.svg,build\runtime\web\favicon.png -Destination "$stage\runtime\web"
 $font=[regex]::Match((Get-Content build\runtime\web\app.css -Raw),'inter-latin-wght-normal-[\w-]+\.woff2').Value
 if(!$font){throw 'Could not locate the bundled Inter font'}
@@ -35,10 +46,10 @@ Write-SynkWizardBitmap welcome 492 942 342 '#FFF4EE'
 Write-SynkWizardBitmap header 165 174 134 '#FFFFFF'
 & $Compiler /Qp installer\Synk.iss
 if ($LASTEXITCODE){throw 'Setup compiler failed'}
-Compress-Archive -Path "$stage\*" -DestinationPath dist\Synk-Portable-x64.zip -Force
-Copy-Item Synk.apk dist\Synk.apk -Force
-$lines=foreach ($file in 'Synk-Setup-x64.exe','Synk-Portable-x64.zip','Synk.apk'){
+Compress-Archive -Path "$stage\*" -DestinationPath dist\Extras\Synk-Windows-Portable.zip -Force
+Copy-Item build\Synk-Android.apk,'docs\Start Here.txt' -Destination dist -Force
+$lines=foreach ($file in 'Synk-Windows-Setup.exe','Extras/Synk-Windows-Portable.zip','Synk-Android.apk'){
   $hash=(Get-FileHash "dist\$file" -Algorithm SHA256).Hash.ToLowerInvariant()
   "$hash  $file"
 }
-$lines | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+$lines | Set-Content dist\Extras\SHA256SUMS.txt -Encoding ascii

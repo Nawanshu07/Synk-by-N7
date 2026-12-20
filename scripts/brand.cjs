@@ -98,7 +98,7 @@ const board = (x, name, cls) =>
   uri(x) +
   '"></a></section>'
 save(
-  'Synk Logo.html',
+  'brand/Synk Logo.html',
   `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synk</title><link rel="icon" href="${uri(compact)}"><style>

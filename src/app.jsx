@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   Workflow,
   MonitorSmartphone,
+  FolderOpen,
   History,
   SquareTerminal,
   CircleHelp,
@@ -103,7 +104,7 @@ const titles = {
   script: 'Approve a script',
   unpair: 'Disconnect phone?',
 }
-function Modal({ title, close, children }) {
+function Modal({ title, close, children, sidebar }) {
   const ref = useRef()
   useEffect(() => {
     const d = ref.current
@@ -113,6 +114,8 @@ function Modal({ title, close, children }) {
   return (
     <dialog
       ref={ref}
+      aria-label={title}
+      className={sidebar ? "workflow-sidebar" : undefined}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close()
@@ -120,7 +123,7 @@ function Modal({ title, close, children }) {
     >
       <div className="sheet">
         <div className="row apart heading">
-          <h2>{title}</h2>
+          {sidebar ? <img className="wordmark" src="/synk.svg" alt="Synk" /> : <h2>{title}</h2>}
           <Btn label="Close" onClick={close}>
             <X />
           </Btn>
@@ -405,10 +408,10 @@ function Devices({ data, call, open, refresh }) {
           ) : (
             <>
               <h3>Connect Android</h3>
-              <p>
-                Install Synk.apk and open it on your phone. Use the same Wi-Fi or choose your Tailscale
-                adapter for internet access.
-              </p>
+              <p>1. Copy Synk-Android.apk to your phone, install it and open Synk.</p>
+              {window.chrome?.webview && <button className="secondary" onClick={()=>window.open(location.origin+'/#android-installer','_blank','noopener')}><FolderOpen/>Show Android installer</button>}
+              <p>2. Connect both devices to the same Wi-Fi, or select your Tailscale adapter for internet access.</p>
+              <p>3. Show the QR code below and scan it inside Synk on your phone.</p>
               <select aria-label="Network" value={ip} onChange={(e) => setIp(e.target.value)}>
                 {data.addresses?.map((x) => (
                   <option key={x.ip} value={x.ip}>
@@ -564,7 +567,9 @@ function App() {
   const [data, setData] = useState(),
     [error, err] = useState(''),
     [lost, lose] = useState(false),
-    [modal, open] = useState(null),
+    [modal, open] = useState(() =>
+      desktop && hash.get('panel') === 'devices' ? { type: 'devices' } : null,
+    ),
     [id, pick] = useState(localStorage.getItem('flow') || 'home'),
     [library, toggle] = useState(true),
     [small, size] = useState(innerWidth <= 760),
@@ -755,6 +760,10 @@ function App() {
   useEffect(() => {
     function key(e) {
       if (m || !f || e.target.closest('input,select,textarea')) return
+      if (e.ctrlKey && e.key === 'n') {
+        e.preventDefault()
+        show({ type: 'create' })
+      }
       if (e.ctrlKey && e.key === 'z') {
         e.preventDefault()
         go(!e.shiftKey)
@@ -888,23 +897,31 @@ function App() {
         </footer>
       </div>
       {m && (
-        <Modal key={m} title={titles[m]} close={close}>
+        <Modal key={m} title={titles[m]} close={close} sidebar={m === 'flows'}>
           {m === 'flows' && (
             <>
+              <button className="new-workflow" onClick={() => show({ type: 'create' })}>
+                <Plus />
+                New workflow
+                {!small && <small aria-hidden="true">Ctrl+N</small>}
+              </button>
+              <h2>My workflows</h2>
               <div className="list">
                 {data.flows.map((x) => (
-                  <button key={x.id} className="item row" onClick={() => select(x.id)}>
-                    <Workflow />
+                  <button
+                    key={x.id}
+                    className="item row"
+                    aria-current={x.id === f.id}
+                    onClick={() => select(x.id)}
+                  >
+                    <span className="dot" />
                     <strong>{x.title}</strong>
-                    {x.id === f.id ? <Check /> : <small>{x.nodes.length} nodes</small>}
+                    <small>{x.nodes.length} nodes</small>
                   </button>
                 ))}
               </div>
               <div className="row actions">
-                <button className="primary" onClick={() => show({ type: 'create' })}>
-                  <Plus />
-                  New workflow
-                </button>
+                <strong>{f.title}</strong>
                 <Btn label="Rename" onClick={() => show({ type: 'rename', rev: data.rev })}>
                   <Pencil />
                 </Btn>
