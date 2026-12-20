@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.nawanshu.automation">
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.CAMERA"/>
+<uses-permission android:name="android.permission.VIBRATE"/>
+<uses-feature android:name="android.hardware.camera" android:required="false"/>
+<application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Synk" android:icon="@mipmap/synk" android:roundIcon="@mipmap/synk" android:allowBackup="false" android:usesCleartextTraffic="false">
+<activity android:name=".Main" android:screenOrientation="portrait" android:exported="true">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+</activity></application></manifest>

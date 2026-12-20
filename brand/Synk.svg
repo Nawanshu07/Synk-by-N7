@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none" role="img" aria-label="Synk">
+  <defs>
+    <linearGradient id="cable" gradientUnits="userSpaceOnUse" x1="142" y1="50" x2="94" y2="190">
+      <stop stop-color="#FF7A5E"/>
+      <stop offset="1" stop-color="#FF5A47"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="54" fill="#1B1522"/>
+  <path d="M146 55H102C59 55 56 100 95 110L142 122C181 132 178 177 135 177H79" stroke="url(#cable)" stroke-width="21"/>
+  <g stroke="#FFF4EE" stroke-width="8" stroke-linecap="round">
+    <rect x="146" y="32" width="62" height="46" rx="7"/>
+    <path d="M177 78V91M163 91H191"/>
+    <rect x="36" y="146" width="43" height="62" rx="9"/>
+    <path d="M52 197H63" stroke-width="4"/>
+  </g>
+</svg>

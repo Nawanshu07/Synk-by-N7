@@ -1,0 +1,611 @@
+'use strict'
+const http = require('node:http'),
+  fs = require('node:fs'),
+  path = require('node:path'),
+  crypto = require('node:crypto')
+const { execFile } = require('node:child_process')
+const QR = require('qrcode')
+const { starter, kinds, commands, phoneSteps } = require('./model')
+const secret = () => crypto.randomBytes(32).toString('base64url')
+const digest = (s) => crypto.createHash('sha256').update(s).digest('hex')
+const assert = (ok, msg = 'Invalid request', status = 400) => {
+  if (!ok) throw Object.assign(Error(msg), { status })
+}
+const id = (s) =>
+  typeof s === 'string' && /^[a-z0-9-]{1,48}$/i.test(s) && !Object.hasOwn(Object.prototype, s)
+const valid = (s, n) => typeof s === 'string' && s.length <= n
+function validFlows(flows) {
+  assert(Array.isArray(flows) && flows.length && flows.length <= 30, 'Keep between 1 and 30 workflows.')
+  const ids = new Set()
+  for (const f of flows) {
+    assert(f && id(f.id) && !ids.has(f.id) && valid(f.title, 55) && f.title.trim())
+    ids.add(f.id)
+    assert(
+      Array.isArray(f.nodes) && f.nodes.length <= 40 && f.nodes[0]?.kind === 'start',
+      'Use one trigger and up to 39 actions.',
+    )
+    assert(Array.isArray(f.edges) && f.edges.length < f.nodes.length)
+    const nodes = new Set(),
+      parent = new Map()
+    for (const [i, n] of f.nodes.entries()) {
+      assert(
+        n &&
+          id(n.id) &&
+          !nodes.has(n.id) &&
+          typeof n.kind === 'string' &&
+          Object.hasOwn(kinds, n.kind) &&
+          (i === 0 || n.kind !== 'start'),
+      )
+      nodes.add(n.id)
+      assert([n.x, n.y].every((x) => Number.isFinite(x) && Math.abs(x) < 100000) && valid(n.value, 500))
+      if (n.kind === 'browser') assert(phoneSteps(n.value), 'Invalid phone script.')
+      if (n.kind === 'cmd') assert(Object.hasOwn(commands, n.value))
+      if (n.kind === 'wait') assert(Number.isInteger(+n.value) && +n.value >= 1 && +n.value <= 60)
+    }
+    for (const edge of f.edges) {
+      assert(Array.isArray(edge) && edge.length === 2)
+      const [a, b] = edge
+      assert(nodes.has(a) && nodes.has(b) && !parent.has(b) && b !== f.nodes[0].id)
+      parent.set(b, a)
+      let x = a
+      while (x) {
+        assert(x !== b, 'Loop detected')
+        x = parent.get(x)
+      }
+    }
+  }
+  assert(
+    Buffer.byteLength(JSON.stringify(flows)) <= 250000,
+    'Workspace is full. Remove unused workflows.',
+  )
+  return flows.map((f) => ({
+    id: f.id,
+    title: f.title,
+    edges: f.edges,
+    nodes: f.nodes.map(({ id, kind, x, y, value }) => ({ id, kind, x, y, value })),
+  }))
+}
+const win = path.join(process.env.SystemRoot, 'System32')
+const metrics = {
+  disk: "Get-PSDrive -PSProvider FileSystem | Select-Object Name,@{Name='Free GB';Expression={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize",
+  battery:
+    "$b=Get-CimInstance Win32_Battery; if($b){$b.EstimatedChargeRemaining.ToString()+'%'}else{'No battery detected'}",
+  uptime:
+    "(New-TimeSpan -Start (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToString('d\\d\\ hh\\:mm\\:ss')",
+  memory:
+    "[math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB,2).ToString()+' GB available'",
+  cpu: "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average.ToString()+'% CPU'",
+  tasks:
+    "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name,@{Name='MB';Expression={[math]::Round($_.WorkingSet64/1MB)}} | Format-Table -AutoSize",
+}
+const presets = {
+  ipconfig: 'ipconfig.exe',
+  wifi: 'netsh.exe wlan show interfaces',
+  ver: 'ver',
+  hostname: 'hostname.exe',
+  whoami: 'whoami.exe',
+  time: 'time /t',
+  date: 'date /t',
+}
+function execute(file, args) {
+  return new Promise((resolve, reject) =>
+    execFile(
+      path.join(win, file),
+      args,
+      { timeout: 30000, maxBuffer: 65536, windowsHide: true, cwd: win },
+      (e, out, stderr) => {
+        if (e)
+          return reject(
+            Error((stderr || 'Command failed or exceeded 30 seconds or 64 KB.').slice(0, 1200)),
+          )
+        resolve(out.trim().slice(0, 1800) || 'Completed')
+      },
+    ).stdin.end(),
+  )
+}
+function scriptHash(file) {
+  assert(
+    valid(file, 240) && /^[a-z]:\\[a-z0-9 ._\\-]+\.(bat|cmd)$/i.test(file) && !file.includes('..'),
+    'Use a local .cmd or .bat path with letters, numbers, spaces, hyphens or underscores.',
+  )
+  try {
+    assert(fs.statSync(file).size < 1048576)
+    return digest(fs.readFileSync(file))
+  } catch {
+    assert(false, 'Could not read the script. Check its path and size (under 1 MB).')
+  }
+}
+function createHub(
+  dir,
+  web,
+  port = 47831,
+  requestShutdown = () => execute('shutdown.exe', ['/s', '/t', '0']),
+) {
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, 'workspace.json')
+  const db = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, 'utf8'))
+    : { rev: 1, flows: [starter], runs: [], scripts: [], pc: [], phone: [], power: false }
+  for (const r of db.runs) if (r.status === 'Running') r.status = 'Interrupted'
+  let change = 0,
+    job = null
+  const save = () => {
+    change++
+    fs.writeFileSync(file + '.new', JSON.stringify(db))
+    fs.renameSync(file + '.new', file)
+  }
+  save()
+  const pcKey = secret(),
+    session = crypto.randomUUID()
+  let invite,
+    seq = 0,
+    seen = 0,
+    active = null,
+    shutdown = 0,
+    timer,
+    author
+  let lan, expiry
+  const addresses = () =>
+    Object.entries(require('node:os').networkInterfaces())
+      .flatMap(([name, list]) =>
+        list
+          .filter(
+            (x) =>
+              x.family === 'IPv4' &&
+              !x.internal &&
+              /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(
+                x.address,
+              ),
+          )
+          .map((x) => ({ name, ip: x.address })),
+      )
+      .sort((a, b) => Number(/wi-?fi/i.test(b.name)) - Number(/wi-?fi/i.test(a.name)))
+  function stopLan() {
+    clearTimeout(expiry)
+    if (lan) {
+      lan.close()
+      lan.closeIdleConnections()
+      lan = null
+    }
+  }
+  async function startLan(ip) {
+    stopLan()
+    const file = path.join(dir, 'phone-tls.json')
+    let keys = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
+    if (keys?.ip !== ip || Date.parse(new crypto.X509Certificate(keys.cert).validTo) <= Date.now()) {
+      const result = await require('selfsigned').generate([{ name: 'commonName', value: 'Synk' }], {
+        keySize: 2048,
+        algorithm: 'sha256',
+        days: 365,
+        extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip }] }],
+      })
+      keys = { ip, cert: result.cert, key: result.private }
+      fs.writeFileSync(file, JSON.stringify(keys))
+    }
+    const listener = require('node:https').createServer({ ...keys, minVersion: 'TLSv1.2' }, handle)
+    await new Promise((ok, fail) => {
+      listener.once('error', fail)
+      listener.listen(47832, ip, ok)
+    })
+    lan = listener
+    return digest(new crypto.X509Certificate(keys.cert).raw)
+  }
+  const stamp = () => session + '-' + change + '-' + (Date.now() - seen < 5500)
+  const state = (pc) => ({
+    session,
+    stamp: stamp(),
+    job: !pc && job ? { id: job.id, lines: job.lines } : null,
+    seq: ++seq,
+    rev: db.rev,
+    author,
+    flows: db.flows,
+    runs: db.runs,
+    messages: pc ? db.pc : db.phone,
+    pc,
+    paired: !!db.pair,
+    online: !!db.pair && Date.now() - seen < 5500,
+    power: db.power,
+    scripts: db.scripts.map((s) => s.name),
+    shutdown,
+    usage: db.usage || {},
+    lanIp: pc ? db.lanIp : undefined,
+    addresses: pc ? addresses() : undefined,
+    url: pc ? db.url : undefined,
+  })
+  function send(device, text, buzz, r) {
+    const entry = { id: crypto.randomUUID(), text, time: Date.now(), buzz, from: r.title }
+    db[device].unshift(entry)
+    db[device].length = Math.min(40, db[device].length)
+  }
+  function cancel() {
+    clearTimeout(timer)
+    shutdown = 0
+  }
+  async function run(flow, r, pc, confirmed) {
+    async function visit(n, input) {
+      if (active !== r || r.cancelled) throw Error('Run stopped.')
+      change++
+      r.steps[n.id] = 'live'
+      const output = n.value.replaceAll('{{output}}', () => input).slice(0, 1800)
+      let skipped = false
+      let result = input,
+        detail = ''
+      switch (n.kind) {
+        case 'start':
+          detail = 'Started on ' + r.by
+          break
+        case 'cmd':
+          result = detail = Object.hasOwn(metrics, n.value)
+            ? await execute('WindowsPowerShell/v1.0/powershell.exe', [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                metrics[n.value],
+              ])
+            : await execute('cmd.exe', ['/d', '/c', presets[n.value]])
+          db.usage ??= {}
+          db.usage[n.value] = (db.usage[n.value] || 0) + 1
+          break
+        case 'script': {
+          const s = db.scripts.find((s) => s.name === n.value)
+          assert(s, 'Select an approved script on the PC.')
+          assert(scriptHash(s.file) === s.hash, 'Script changed. Revoke and approve it again on the PC.')
+          result = detail = await execute('cmd.exe', ['/d', '/c', s.file])
+          break
+        }
+        case 'wait':
+          await new Promise((resolve) => setTimeout(resolve, Number(n.value) * 1000))
+          detail = 'Waited ' + n.value + 's'
+          break
+        case 'desktop':
+          send('pc', output, false, r)
+          detail = 'Sent to PC inbox'
+          break
+        case 'browser': {
+          assert(
+            db.pair && Date.now() - seen < 5500,
+            'Open the paired phone browser to run this script.',
+          )
+          result = detail = await new Promise((resolve, reject) => {
+            const expire = setTimeout(() => {
+              job = null
+              change++
+              reject(Error('No phone response. Keep the phone page open.'))
+            }, 10000)
+            job = {
+              id: crypto.randomUUID(),
+              lines: phoneSteps(n.value),
+              finish: (text) => {
+                clearTimeout(expire)
+                job = null
+                change++
+                if (text) resolve(text)
+                else reject(Error('Phone disconnected.'))
+              },
+            }
+          })
+          break
+        }
+        case 'phone':
+        case 'buzz':
+          if (!db.pair) {
+            skipped = true
+            detail = 'Skipped · pair a phone in Devices'
+            break
+          }
+          send('phone', n.kind === 'buzz' ? 'Vibration requested' : output, n.kind === 'buzz', r)
+          detail = Date.now() - seen < 5500 ? 'Sent to phone inbox' : 'Queued in phone inbox'
+          break
+        case 'log':
+          detail = output || 'Empty entry'
+          break
+        case 'power':
+          assert(confirmed && (pc || db.power), 'Shutdown permission required.')
+          assert(!shutdown, 'Shutdown already scheduled.')
+          shutdown = Date.now() + 60000
+          timer = setTimeout(async () => {
+            shutdown = 0
+            change++
+            try {
+              await requestShutdown()
+            } catch {
+              r.status = 'Failed'
+              r.lines.push({ name: 'Shutdown', text: 'Windows declined shutdown.' })
+              save()
+            }
+          }, 60000)
+          detail = 'Shutdown requested in 60 seconds. Cancel in Commands.'
+          break
+      }
+      if (active !== r || r.cancelled) throw Error('Run stopped.')
+      r.lines.push({ name: kinds[n.kind][0], text: detail })
+      r.steps[n.id] = skipped ? 'skipped' : 'done'
+      for (const [a, b] of flow.edges)
+        if (a === n.id)
+          await visit(
+            flow.nodes.find((x) => x.id === b),
+            result,
+          )
+    }
+    try {
+      await visit(flow.nodes[0], '')
+      r.status = 'Completed'
+    } catch (e) {
+      r.status = 'Failed'
+      r.lines.push({ name: 'Stopped', text: e.message })
+      for (const k in r.steps) if (r.steps[k] === 'live') r.steps[k] = 'failed'
+    } finally {
+      if (active === r) active = null
+      save()
+    }
+  }
+  function launch(p, pc) {
+    assert(!active, 'A workflow is already running.')
+    assert(p.rev === db.rev, 'Workflow changed. Review it and try again.', 409)
+    let flow = db.flows.find((f) => f.id === p.flow)
+    if (!flow) {
+      assert(['cmd', 'power', 'script'].includes(p.action) && valid(p.value || '', 32))
+      if (p.action === 'cmd') assert(typeof p.value === 'string' && Object.hasOwn(commands, p.value))
+      flow = {
+        title:
+          p.action === 'cmd'
+            ? commands[p.value]
+            : p.action === 'script'
+              ? 'Script · ' + p.value
+              : 'Shut down PC',
+        edges: [],
+        nodes: [{ id: 'direct', kind: p.action, value: p.value || '' }],
+      }
+    } else assert(flow.edges.length === flow.nodes.length - 1, 'Connect every node before running.')
+    const power = flow.nodes.filter((x) => x.kind === 'power')
+    if (power.length) {
+      assert(
+        power.length === 1 && flow.edges.every((e) => e[0] !== power[0].id),
+        'Use a single shutdown node at the end of a branch.',
+      )
+      assert(
+        p.confirmed === true && (pc || db.power),
+        'Confirm shutdown and enable phone access on the PC first.',
+        403,
+      )
+    }
+    for (const n of flow.nodes)
+      if (n.kind === 'script')
+        assert(
+          db.scripts.some((s) => s.name === n.value),
+          'Choose an approved script before running.',
+        )
+    const r = {
+      time: Date.now(),
+      id: crypto.randomUUID(),
+      flow: flow.id,
+      title: flow.title,
+      rev: db.rev,
+      by: pc ? 'PC' : 'Phone',
+      steps: {},
+      lines: [],
+      status: 'Running',
+    }
+    db.runs.unshift(r)
+    db.runs.length = Math.min(db.runs.length, 30)
+    active = r
+    save()
+    run(flow, r, pc, p.confirmed).catch((e) => console.error(e.message))
+  }
+  async function action(name, p, auth, local) {
+    if (name === 'pair') {
+      assert(
+        invite &&
+          Date.now() < invite.until &&
+          typeof p.code === 'string' &&
+          invite.code === p.code &&
+          !db.pair,
+        'Invalid or expired code. Scan a new QR code.',
+        401,
+      )
+      const token = secret()
+      db.lanIp = invite.ip
+      invite = null
+      clearTimeout(expiry)
+      db.pair = digest(token)
+      db.power = false
+      seen = Date.now()
+      db.phone = []
+      save()
+      return { token }
+    }
+    const pc = local && auth === pcKey
+    assert(pc || (db.pair && digest(auth) === db.pair), 'Pair this device first.', 401)
+    if (!pc) seen = Date.now()
+    if (name === 'state') return p.stamp === stamp() ? { unchanged: true } : state(pc)
+    if (name === 'result') {
+      assert(!pc && job && job.id === p.id && valid(p.text, 500) && p.text, 'Request expired.')
+      job.finish(p.text)
+      return { ok: true }
+    }
+    if (name === 'save') {
+      assert(p.rev === db.rev, 'Another device edited this workspace. Latest changes loaded.', 409)
+      db.flows = validFlows(p.flows)
+      db.rev++
+      author = pc ? 'pc' : 'phone'
+    } else if (name === 'run') launch(p, pc)
+    else if (name === 'unpair') {
+      db.pair = null
+      delete db.lanIp
+      stopLan()
+      db.phone = []
+      db.power = false
+      invite = null
+      seen = 0
+      cancel()
+      job?.finish(null)
+      if (active?.by === 'Phone') active.cancelled = true
+    } else if (name === 'cancel') {
+      cancel()
+    } else {
+      assert(pc, 'Only the PC can change permissions.', 403)
+      if (name === 'lan') {
+        assert(!db.pair && addresses().some((x) => x.ip === p.ip), 'Choose an available local network.')
+        invite = null
+        let pin
+        try {
+          pin = await startLan(p.ip)
+        } catch (e) {
+          assert(false, 'Cannot open the local connection. Check port 47832 and try again.')
+        }
+        const code = secret()
+        invite = { code, ip: p.ip, until: Date.now() + 120000 }
+        expiry = setTimeout(() => {
+          invite = null
+          stopLan()
+        }, 120000)
+        const link = ['AUT1', p.ip, pin, code].join('|')
+        return {
+          link,
+          lan: true,
+          until: invite.until,
+          image: await QR.toDataURL(link, { width: 480, margin: 4 }),
+        }
+      } else if (name === 'invite') {
+        assert(!db.pair, 'Disconnect the current phone first.')
+        let u
+        try {
+          u = new URL(p.url)
+        } catch {
+          assert(false, 'Enter the private HTTPS address.')
+        }
+        assert(
+          u.protocol === 'https:' &&
+            u.hostname.endsWith('.ts.net') &&
+            u.pathname === '/' &&
+            !u.username &&
+            !u.password,
+          'Use the private https://…ts.net address printed by Tailscale Serve.',
+        )
+        stopLan()
+        db.url = u.origin
+        const code = secret()
+        invite = { code, until: Date.now() + 120000 }
+        save()
+        const link = u.origin + '/#pair=' + code
+        return { link, until: invite.until, image: await QR.toDataURL(link, { width: 410, margin: 3 }) }
+      } else if (name === 'permission') {
+        db.power = !!db.pair && p.enabled === true
+        if (!db.power) cancel()
+      } else if (name === 'approve') {
+        assert(
+          valid(p.name, 32) && p.name.trim() === p.name && p.name,
+          'Give the script a name without leading or trailing spaces.',
+        )
+        assert(
+          db.scripts.length < 30 && !db.scripts.some((s) => s.name === p.name),
+          'Choose a unique name. Limit 30 scripts.',
+        )
+        const file = p.path?.trim().replace(/^"|"$/g, '')
+        db.scripts.push({ name: p.name, file, hash: scriptHash(file) })
+      } else if (name === 'forget') db.scripts = db.scripts.filter((s) => s.name !== p.name)
+      else assert(false, 'Unknown action', 404)
+    }
+    save()
+    return state(pc)
+  }
+  const assets = new Map(
+    fs
+      .readdirSync(web)
+      .filter((x) => /\.(html|woff2|css|js|svg|png)$/.test(x))
+      .map((x) => ['/' + x, fs.readFileSync(path.join(web, x))]),
+  )
+  const handle = async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+    )
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    const json = (code, o) => {
+      res.writeHead(code, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(o))
+    }
+    try {
+      const local = !req.socket.encrypted && req.headers.host === '127.0.0.1:' + server.address().port
+      if (req.socket.encrypted)
+        assert(req.method === 'POST' && req.socket.server === lan, 'Local pairing inactive', 403)
+      const url = req.url === '/' ? '/index.html' : req.url
+      if (url === '/favicon.ico') {
+        res.writeHead(204)
+        res.end()
+        return
+      }
+      if (req.method === 'GET' && assets.has(url)) {
+        res.setHeader(
+          'Content-Type',
+          {
+            html: 'text/html; charset=utf-8',
+            css: 'text/css',
+            js: 'text/javascript',
+            woff2: 'font/woff2',
+            svg: 'image/svg+xml',
+            png: 'image/png',
+          }[url.split('.').pop()],
+        )
+        res.end(assets.get(url))
+        return
+      }
+      assert(
+        req.method === 'POST' &&
+          url.startsWith('/api/') &&
+          req.headers['content-type'] === 'application/json',
+        'Invalid request',
+        403,
+      )
+      const origin = req.headers.origin
+      assert(
+        !origin ||
+          (origin === 'http://127.0.0.1:' + server.address().port && local) ||
+          origin === db.url,
+        'Unknown origin',
+        403,
+      )
+      let parts = [],
+        length = 0
+      for await (const chunk of req) {
+        length += chunk.length
+        assert(length <= 300000, 'Request too large', 413)
+        parts.push(chunk)
+      }
+      const body = JSON.parse(Buffer.concat(parts).toString())
+      assert(body && typeof body === 'object')
+      const auth = (req.headers.authorization || '').replace(/^Bearer /, '')
+      json(
+        200,
+        await action(
+          url.slice(5),
+          body,
+          auth,
+          local && (!origin || origin.startsWith('http://127.0.0.1:')),
+        ),
+      )
+    } catch (e) {
+      json(e.status || 400, {
+        error: e.status ? e.message : 'Request failed. Check the hub and try again.',
+      })
+    }
+  }
+  const server = http.createServer(handle)
+  server.on('close', stopLan)
+  if (db.pair && db.lanIp && addresses().some((x) => x.ip === db.lanIp))
+    startLan(db.lanIp).catch(() => console.error('Phone listener unavailable'))
+  server.listen(port, '127.0.0.1')
+  return { server, pcKey }
+}
+module.exports = { createHub }
+if (require.main === module) {
+  const { server, pcKey } = createHub(
+    path.join(process.env.LOCALAPPDATA, 'AutomationHub'),
+    path.join(__dirname, 'web'),
+  )
+  server.on('listening', () => console.log('http://127.0.0.1:47831/#pc=' + pcKey))
+  process.stdin.resume()
+  process.stdin.on('end', () => process.exit())
+}

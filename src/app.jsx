@@ -1,0 +1,1170 @@
+import React, { useState, useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Workflow,
+  MonitorSmartphone,
+  History,
+  SquareTerminal,
+  CircleHelp,
+  ChevronDown,
+  Plus,
+  Play,
+  CloudCheck,
+  Check,
+  LoaderCircle,
+  X,
+  Pencil,
+  Trash2,
+  Monitor,
+  Smartphone,
+  Copy,
+  Unplug,
+  Power,
+  MessagesSquare,
+  PanelBottomOpen,
+  PanelBottomClose,
+  AlertCircle,
+  FileCode2,
+} from 'lucide-react'
+import Editor, { Library, Tile, Btn, addNode, connect } from './Editor'
+import { kinds, commands, makeNode, phoneSteps } from './model'
+import '@xyflow/react/dist/style.css'
+import './style.css'
+const hash = new URLSearchParams(location.hash.slice(1))
+if (location.hash) history.replaceState(null, '', '/')
+const desktop = hash.get('pc') || sessionStorage.getItem('pc')
+if (desktop) sessionStorage.setItem('pc', desktop)
+let token = window.Companion ? 'native' : desktop || localStorage.getItem('phone')
+const requests = new Map()
+window.receiveResult = (id, status, body) => {
+  const cb = requests.get(id)
+  if (cb) {
+    requests.delete(id)
+    cb(status, body)
+  }
+}
+function nativeRequest(action, data) {
+  return new Promise((ok, fail) => {
+    const id = crypto.randomUUID()
+    requests.set(id, (status, body) => {
+      try {
+        const result = JSON.parse(body)
+        if (status === 200) ok(result)
+        else fail(Object.assign(Error(result.error), { status }))
+      } catch {
+        fail(Error('Connection failed'))
+      }
+    })
+    window.Companion.post(id, action, JSON.stringify(data))
+  })
+}
+const api = async (action, data = {}) => {
+  if (window.Companion) return nativeRequest(action, data)
+  let r
+  try {
+    r = await fetch('/api/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || '') },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(15000),
+    })
+  } catch {
+    throw Error('Hub unavailable. Check your connection.')
+  }
+  const result = await r.json()
+  if (!r.ok) throw Object.assign(Error(result.error), { status: r.status })
+  return result
+}
+const now = (t) =>
+  new Date(t).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+const nav = [
+  ['flows', Workflow, 'Workflows'],
+  ['devices', MonitorSmartphone, 'Devices'],
+  ['cmd', SquareTerminal, 'Commands'],
+  ['history', History, 'Run history'],
+  ['inbox', MessagesSquare, 'Inbox'],
+  ['help', CircleHelp, 'Help'],
+]
+const titles = {
+  ...Object.fromEntries(nav.map(([k, , name]) => [k, name])),
+  add: 'Add node',
+  edit: 'Node settings',
+  edge: 'Connection',
+  rename: 'Rename workflow',
+  create: 'New workflow',
+  remove: 'Delete workflow?',
+  power: 'Shut down this PC?',
+  script: 'Approve a script',
+  unpair: 'Disconnect phone?',
+}
+function Modal({ title, close, children }) {
+  const ref = useRef()
+  useEffect(() => {
+    const d = ref.current
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="sheet">
+        <div className="row apart heading">
+          <h2>{title}</h2>
+          <Btn label="Close" onClick={close}>
+            <X />
+          </Btn>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+function Countdown({ deadline, cancel }) {
+  const [now, tick] = useState(Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <div className="row countdown" role="alert">
+      <Power size={16} />
+      Shutting down in {Math.max(0, Math.ceil((deadline - now) / 1000))}s{' '}
+      <button onClick={cancel}>Cancel shutdown</button>
+    </div>
+  )
+}
+function Settings({ f, id, save, close, scripts, open }) {
+  const n = f.nodes.find((o) => o.id === id)
+  const [value, set] = useState(n?.value || ''),
+    [parent, choose] = useState(f.edges.find((e) => e[1] === id)?.[0] || '')
+  if (!n) return <p>This node was removed.</p>
+  const k = n.kind
+  const submit = (e) => {
+    e.preventDefault()
+    const changed = { ...f, nodes: f.nodes.map((o) => (o.id === id ? { ...o, value } : o)) }
+    if (parent) {
+      let result
+      connect(changed, (r) => (result = r), parent, id)
+      if (!result) return
+      save(result)
+    } else save({ ...changed, edges: f.edges.filter((e) => e[1] !== id) })
+    close()
+  }
+  function descends(x) {
+    while (x) {
+      if (x === id) return true
+      x = f.edges.find((e) => e[1] === x)?.[0]
+    }
+    return false
+  }
+  return (
+    <form onSubmit={submit}>
+      <div className="row item">
+        <Tile kind={k} />
+        <strong>{kinds[k][0]}</strong>
+      </div>
+      {k === 'start' ? (
+        <p>Press Run on either device to start this workflow. Branches run in connection order.</p>
+      ) : (
+        <label>
+          Run after
+          <select value={parent} onChange={(e) => choose(e.target.value)}>
+            <option value="">Disconnected</option>
+            {f.nodes.map(
+              (x, i) =>
+                !descends(x.id) && (
+                  <option key={x.id} value={x.id}>
+                    {i + 1}. {kinds[x.kind][0]} {x.kind === 'cmd' ? commands[x.value] : ''}
+                  </option>
+                ),
+            )}
+          </select>
+        </label>
+      )}
+      {k === 'cmd' && (
+        <label>
+          CMD command
+          <select value={value} onChange={(e) => set(e.target.value)}>
+            {Object.entries(commands).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label} · {k}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {k === 'script' && (
+        <>
+          <label>
+            Approved Windows script
+            <select required value={value} onChange={(e) => set(e.target.value)}>
+              <option value="">Select script</option>
+              {scripts.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <p>Register a trusted .cmd or .bat file in Commands on this PC.</p>
+        </>
+      )}
+      {['phone', 'desktop', 'log'].includes(k) && (
+        <>
+          <label>
+            {k === 'log' ? 'Log entry' : 'Message'}
+            <textarea required maxLength={500} value={value} onChange={(e) => set(e.target.value)} />
+          </label>
+          <p>
+            Use <code>{'{{output}}'}</code> for the previous result. Messages stay in the inbox for the
+            last 40 deliveries per device.
+          </p>
+        </>
+      )}
+      {k === 'wait' && (
+        <label>
+          Seconds
+          <input
+            type="number"
+            min={1}
+            max={60}
+            required
+            value={value}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+      )}
+      {k === 'browser' && (
+        <>
+          <label>
+            Phone script
+            <textarea
+              aria-label="Phone script"
+              required
+              value={value}
+              spellCheck={false}
+              onChange={(e) => set(e.target.value)}
+            />
+          </label>
+          <p>
+            Enter one command per line, up to eight lines. Use <code>time</code>, <code>screen</code>,{' '}
+            <code>language</code> or <code>vibrate</code>. Keep the paired phone page open. The next step
+            receives the results.
+          </p>
+          {!phoneSteps(value) && <p className="bad">Use the commands listed above.</p>}
+        </>
+      )}
+      {k === 'buzz' && (
+        <p>Keep the phone app open. Vibration needs a supported browser and a prior tap on the page.</p>
+      )}
+      {k === 'power' && (
+        <p>
+          Running this workflow prompts for confirmation. Phone shutdown must first be enabled on this
+          PC.
+        </p>
+      )}
+      <div className="row apart actions">
+        {k !== 'start' && (
+          <button
+            className="danger"
+            type="button"
+            onClick={() => {
+              save({
+                ...f,
+                nodes: f.nodes.filter((x) => x.id !== id),
+                edges: f.edges.filter((e) => !e.includes(id)),
+              })
+              close()
+            }}
+          >
+            <Trash2 />
+            Delete
+          </button>
+        )}
+        <button className="primary" disabled={k === 'browser' && !phoneSteps(value)}>
+          {k === 'start' ? 'Done' : 'Save node'}
+        </button>
+      </div>
+    </form>
+  )
+}
+function CopyResult({ lines }) {
+  const [copied, set] = useState(false)
+  useEffect(() => {
+    if (copied) {
+      const t = setTimeout(() => set(false), 1700)
+      return () => clearTimeout(t)
+    }
+  }, [copied])
+  async function copy() {
+    const value = lines.map((l) => l.name + '  ' + l.text).join('\n')
+    try {
+      await navigator.clipboard.writeText(value)
+      set(true)
+    } catch {
+      const field = document.createElement('textarea')
+      field.value = value
+      field.style.position = 'fixed'
+      field.style.opacity = '0'
+      ;(document.querySelector('dialog[open]') || document.body).appendChild(field)
+      field.select()
+      set(document.execCommand('copy'))
+      field.remove()
+    }
+  }
+  return (
+    <Btn label={copied ? 'Copied' : 'Copy output'} onClick={copy}>
+      {copied ? <Check /> : <Copy />}
+    </Btn>
+  )
+}
+function Output({ r }) {
+  return r ? (
+    <div className="output" key={r.id}>
+      <div className="row apart">
+        <strong>{r.title}</strong>
+        <div className="row">
+          <span className={'status ' + r.status}>{r.status}</span>
+          {!!r.lines.length && <CopyResult lines={r.lines} />}
+        </div>
+      </div>
+      <small>
+        {now(r.time)} · {r.by}
+      </small>
+      {r.lines.map((l, i) => (
+        <div key={i} className="line">
+          <span>{l.name}</span>
+          <pre>{l.text}</pre>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <p>Run your workflow to see step results here.</p>
+  )
+}
+function Devices({ data, call, open, refresh }) {
+  const qrRef = useRef()
+  const [clock, tick] = useState(Date.now())
+  const [qr, set] = useState(null),
+    [url, setUrl] = useState(data.url || ''),
+    [copied, copy] = useState(false),
+    [ip, setIp] = useState(data.addresses?.[0]?.ip || ''),
+    [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!qr) return
+    tick(Date.now())
+    qrRef.current?.scrollIntoView({ block: 'nearest' })
+    const timer = setInterval(() => tick(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [qr])
+  const seconds = Math.max(0, Math.ceil(((qr?.until || 0) - clock) / 1000))
+  return (
+    <>
+      <div className="row item">
+        <Monitor />
+        This PC <small>Online</small>
+      </div>
+      <div className="row item">
+        <Smartphone />
+        Phone<small>{data.paired ? (data.online ? 'Online' : 'Offline') : 'Not paired'}</small>
+      </div>
+      {data.pc ? (
+        <>
+          {data.paired ? (
+            <>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={data.power}
+                  onChange={(e) => call('permission', { enabled: e.target.checked })}
+                />
+                Allow shutdown from phone
+              </label>
+              <p>
+                Keep this window open to receive requests.{' '}
+                {data.lanIp &&
+                  'Connected through ' +
+                    data.lanIp +
+                    '. If this address changes, disconnect and pair again.'}
+              </p>
+              <button className="danger" onClick={() => open({ type: 'unpair' })}>
+                <Unplug />
+                Disconnect phone
+              </button>
+            </>
+          ) : (
+            <>
+              <h3>Connect Android</h3>
+              <p>
+                Install Synk.apk and open it on your phone. Use the same Wi-Fi or choose your Tailscale
+                adapter for internet access.
+              </p>
+              <select aria-label="Network" value={ip} onChange={(e) => setIp(e.target.value)}>
+                {data.addresses?.map((x) => (
+                  <option key={x.ip} value={x.ip}>
+                    {x.name} · {x.ip}
+                  </option>
+                ))}
+              </select>
+              <button
+                style={{ marginBlock: 12 }}
+                className="primary"
+                disabled={!ip || loading}
+                onClick={async () => {
+                  setLoading(true)
+                  set(await call('lan', { ip }))
+                  copy(false)
+                  setLoading(false)
+                }}
+              >
+                {loading ? 'Preparing…' : 'Show Android QR'}
+              </button>
+              {!ip && <p>Connect to Wi-Fi and reopen Devices.</p>}
+              <details>
+                <summary>Browser pairing over Tailscale</summary>
+                <p>
+                  Sign in to Tailscale on both devices. On the PC, run this in PowerShell and keep it
+                  open.
+                </p>
+                <pre className="code">tailscale serve --https=8443 http://127.0.0.1:47831</pre>
+                <p>
+                  Complete any HTTPS setup and paste the private address it prints below. Only share this
+                  link with your phone.
+                </p>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    set(await call('invite', { url }))
+                    copy(false)
+                  }}
+                >
+                  <label>
+                    Private HTTPS address
+                    <input
+                      type="url"
+                      required
+                      value={url}
+                      placeholder="https://my-pc.example.ts.net:8443"
+                      onChange={(e) => setUrl(e.target.value)}
+                    />
+                  </label>
+                  <button className="primary">{qr ? 'Replace QR code' : 'Create QR code'}</button>
+                </form>
+              </details>
+              {qr && (
+                <div className="qr" ref={qrRef}>
+                  {seconds === 0 ? (
+                    <p role="status">Code expired. Create another code above.</p>
+                  ) : (
+                    <>
+                      <img src={qr.image} alt="One-time pairing code" />
+                      <div className="code-clock">
+                        Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+                      </div>
+                      <p>
+                        {qr.lan
+                          ? 'Scan in the Android app within two minutes.'
+                          : 'Scan with your phone camera within two minutes.'}{' '}
+                        This grants access to workflows and approved actions.
+                      </p>
+                      <button
+                        className="secondary"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(qr.link)
+                            copy(true)
+                          } catch {
+                            prompt('Copy pairing link', qr.link)
+                          }
+                        }}
+                      >
+                        <Copy />
+                        {copied ? 'Copied' : 'Copy link'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <p>Connected to the Windows hub. Keep the app open to receive live alerts.</p>
+          {window.Companion && (
+            <button className="secondary" onClick={() => window.Companion.reset()}>
+              Switch PC
+            </button>
+          )}
+          <button className="danger" onClick={() => open({ type: 'unpair' })}>
+            Disconnect
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+function QuickCommands({ usage, launch }) {
+  const [q, set] = useState('')
+  const popular = Object.keys(commands)
+    .filter((k) => usage[k])
+    .sort((a, b) => usage[b] - usage[a])
+    .slice(0, 4)
+  const quick = popular.length ? popular : ['ipconfig', 'disk', 'battery', 'uptime']
+  const run = (value) => launch({ action: 'cmd', value })
+  const matches = Object.entries(commands).filter(([k, n]) =>
+    (n + ' ' + k).toLowerCase().includes(q.trim().toLowerCase()),
+  )
+  return (
+    <>
+      <input
+        type="search"
+        className="findcmd"
+        aria-label="Search commands"
+        placeholder="Search commands"
+        value={q}
+        onChange={(e) => set(e.target.value)}
+      />
+      {!q && (
+        <>
+          <h3>{popular.length ? 'Most used' : 'Quick commands'}</h3>
+          <div className="quickcmd">
+            {quick.map((k) => (
+              <button key={k} onClick={() => run(k)}>
+                <Play size={13} />
+                {commands[k]}
+              </button>
+            ))}
+          </div>
+          <h3>All commands</h3>
+        </>
+      )}
+      {matches.map(([k, n]) => (
+        <button className="row item" key={k} onClick={() => run(k)}>
+          <SquareTerminal />
+          {n}
+          <small>{k}</small>
+        </button>
+      ))}
+      {!matches.length && <p>No matching command.</p>}
+    </>
+  )
+}
+function App() {
+  const [data, setData] = useState(),
+    [error, err] = useState(''),
+    [lost, lose] = useState(false),
+    [modal, open] = useState(null),
+    [id, pick] = useState(localStorage.getItem('flow') || 'home'),
+    [library, toggle] = useState(true),
+    [small, size] = useState(innerWidth <= 760),
+    [saving, busy] = useState(false),
+    [drawer, expand] = useState(false),
+    [undo, setUndo] = useState([]),
+    [redo, setRedo] = useState([]),
+    [toast, notify] = useState(''),
+    [revoked, revoke] = useState(false),
+    [pending, wait] = useState(false)
+  const latest = useRef(),
+    seen = useRef(),
+    timer = useRef(),
+    lock = useRef(false),
+    version = useRef(0),
+    handled = useRef(null)
+  const f = data?.flows.find((x) => x.id === id) || data?.flows[0],
+    m = modal?.type
+  function message(t) {
+    notify(t)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => notify(''), 3800)
+  }
+  const show = (v) => {
+    err('')
+    open(v ? { rev: data?.rev, ...v } : null)
+  }
+  const close = () => show(null)
+  const reset = () => {
+    setUndo([])
+    setRedo([])
+  }
+  const select = (id) => {
+    pick(id)
+    localStorage.setItem('flow', id)
+    close()
+    expand(false)
+    reset()
+  }
+  function accept(d) {
+    if (d?.unchanged) {
+      lose(false)
+      return
+    }
+    if (!d || (d.seq < (latest.current?.seq || 0) && d.session === latest.current?.session)) return
+    if (d.job && handled.current !== d.job.id) {
+      handled.current = d.job.id
+      const text = d.job.lines
+        .map((line) => {
+          switch (line) {
+            case 'time':
+              return 'Time: ' + new Date().toLocaleTimeString()
+            case 'screen':
+              return 'Screen: ' + screen.width + ' × ' + screen.height
+            case 'language':
+              return 'Language: ' + navigator.language
+            case 'vibrate':
+              return navigator.vibrate?.(200) ? 'Vibration requested' : 'Vibration unavailable'
+            default:
+              return 'Unknown command'
+          }
+        })
+        .join('\n')
+      api('result', { id: d.job.id, text }).catch(() => {})
+      message('Phone script ran · ' + d.job.lines.length + ' steps')
+    }
+    const last = d.messages[0]
+    if (last && seen.current !== undefined && last.id !== seen.current) {
+      if (last.buzz) navigator.vibrate?.([220, 90, 220])
+      message(last.text)
+    }
+    seen.current = last?.id || null
+    if (latest.current && latest.current.rev !== d.rev && d.author !== (desktop ? 'pc' : 'phone'))
+      reset()
+    if (latest.current?.rev === d.rev && latest.current.session === d.session)
+      d.flows = latest.current.flows
+    latest.current = d
+    setData(d)
+    lose(false)
+  }
+  async function refresh() {
+    const v = version.current
+    if (lock.current || !token) return
+    try {
+      const d = await api('state', { stamp: latest.current?.stamp })
+      if (!lock.current && version.current === v) accept(d)
+    } catch (e) {
+      if (e.status === 401) {
+        localStorage.removeItem('phone')
+        revoke(true)
+      } else lose(true)
+    }
+  }
+  useEffect(() => {
+    let active = true,
+      interval
+    const start = async () => {
+      if (hash.has('pair')) {
+        try {
+          const r = await api('pair', { code: hash.get('pair') })
+          token = r.token
+          localStorage.setItem('phone', token)
+        } catch (e) {
+          err(e.message)
+        }
+      }
+      if (active) {
+        refresh()
+        const poll = async () => {
+          await refresh()
+          if (active)
+            interval = setTimeout(poll, latest.current?.runs[0]?.status === 'Running' ? 360 : 1300)
+        }
+        interval = setTimeout(poll, 1300)
+      }
+    }
+    start()
+    const resize = () => size(innerWidth <= 760)
+    addEventListener('resize', resize)
+    return () => {
+      active = false
+      clearTimeout(interval)
+      removeEventListener('resize', resize)
+    }
+  }, [])
+  async function call(name, payload = {}) {
+    err('')
+    try {
+      const r = await api(name, payload)
+      if (r.flows) accept(r)
+      return r
+    } catch (e) {
+      err(e.message)
+      if (!m) message(e.message)
+      if (e.status === 409) refresh()
+      return null
+    }
+  }
+  async function store(flows) {
+    if (lock.current) {
+      message('Saving your last edit. Try again in a moment.')
+      return false
+    }
+    lock.current = true
+    busy(true)
+    version.current++
+    setData({ ...data, flows })
+    const d = await call('save', { flows, rev: data.rev })
+    lock.current = false
+    busy(false)
+    if (!d) {
+      setData(latest.current)
+      reset()
+      refresh()
+      return false
+    }
+    return true
+  }
+  function update(next, refit) {
+    if (!next) return message(refit)
+    if (lock.current) return message('Still saving. Try again in a moment.')
+    setUndo((u) => [...u.slice(-29), f])
+    setRedo([])
+    store(data.flows.map((x) => (x.id === f.id ? next : x)))
+  }
+  function go(back) {
+    const a = back ? undo : redo
+    if (!a.length || lock.current) return
+    ;(back ? setUndo : setRedo)(a.slice(0, -1))
+    ;(back ? setRedo : setUndo)((u) => [...u, f])
+    store(data.flows.map((x) => (x.id === f.id ? a.at(-1) : x)))
+  }
+  async function launch(input, confirmed = false) {
+    if (pending || saving) return
+    if (
+      !confirmed &&
+      ((input.flow && f.nodes.some((x) => x.kind === 'power')) || input.action === 'power')
+    )
+      return show({ type: 'power', input, rev: data.rev })
+    wait(true)
+    const r = await call('run', { ...input, rev: confirmed ? modal.rev : data.rev, confirmed })
+    wait(false)
+    if (r) {
+      close()
+      expand(true)
+    }
+  }
+  useEffect(() => {
+    function key(e) {
+      if (m || !f || e.target.closest('input,select,textarea')) return
+      if (e.ctrlKey && e.key === 'z') {
+        e.preventDefault()
+        go(!e.shiftKey)
+      }
+      if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault()
+        launch({ flow: f.id })
+      }
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  })
+  if (!token || revoked || !data)
+    return (
+      <main className="welcome">
+        <img className="wordmark" src="/synk.svg" alt="Synk" />
+        <h2>
+          {lost
+            ? 'Hub unavailable'
+            : revoked || (!token && !hash.has('pair')) || error
+              ? 'Pair your phone'
+              : 'Connecting…'}
+        </h2>
+        <p>
+          {error ||
+            (lost
+              ? 'Keep the PC app and private connection running. Retrying…'
+              : revoked || !token
+                ? 'Open Devices on your PC and scan a fresh QR code.'
+                : 'Opening your workspace')}
+        </p>
+        {window.Companion && (
+          <button className="primary" onClick={() => window.Companion.reset()}>
+            Pair again
+          </button>
+        )}
+      </main>
+    )
+  const r = data.runs[0],
+    running = r?.status === 'Running'
+  const props = {
+    flow: f,
+    update,
+    open: show,
+    small,
+    library,
+    toggle: () => toggle(!library),
+    undo: () => go(true),
+    redo: () => go(false),
+    canUndo: !!undo.length && !saving,
+    canRedo: !!redo.length && !saving,
+    devices: () => show({ type: 'devices' }),
+    phone: data.paired ? (data.online ? 'Phone online' : 'Phone offline') : 'Pair phone',
+    runId: r?.id,
+    steps: r?.flow === f.id && r.rev === data.rev ? r.steps : null,
+  }
+  const saveStatus = (
+    <span className={'row saved ' + (lost ? 'bad' : '')}>
+      {lost ? <AlertCircle /> : saving ? <LoaderCircle className="spin" /> : <CloudCheck />}
+      {lost ? 'Offline' : saving ? 'Saving' : 'Saved'}
+    </span>
+  )
+  const navButton = ([key, Icon, name]) => (
+    <Btn
+      key={key}
+      label={name}
+      cls={m === key || (key === 'flows' && !m) ? 'active' : ''}
+      onClick={() => show({ type: key })}
+    >
+      <Icon />
+      <span>
+        {small
+          ? key === 'flows'
+            ? 'Flows'
+            : key === 'cmd'
+              ? 'CMD'
+              : key === 'history'
+                ? 'Runs'
+                : name
+          : name}
+      </span>
+    </Btn>
+  )
+  return (
+    <main className="workspace">
+      {small && <nav>{nav.map(navButton)}</nav>}
+      <div className="studio">
+        <header className="row">
+          {(small || !library) && <img className="synk-icon" src="/icon.svg" alt="Synk" />}
+          <button className="name" onClick={() => show({ type: 'flows' })}>
+            <strong>{f.title}</strong>
+            <ChevronDown size={15} />
+          </button>
+          <Btn
+            label="Rename workflow"
+            cls="rename"
+            onClick={() => show({ type: 'rename', rev: data.rev })}
+          >
+            <Pencil size={15} />
+          </Btn>
+          <div className="spacer" />
+          {!small && <nav>{nav.map(navButton)}</nav>}
+          {small && saveStatus}
+          <button
+            className="primary run"
+            disabled={saving || pending || running || lost}
+            onClick={() => launch({ flow: f.id })}
+          >
+            {running ? <LoaderCircle className="spin" /> : <Play fill="currentColor" />}
+            {running ? 'Running' : small ? 'Run' : 'Run workflow'}
+          </button>
+        </header>
+        {data.shutdown > 0 && <Countdown deadline={data.shutdown} cancel={() => call('cancel')} />}
+        <div className="row body">
+          <Editor key={f.id} {...props} />
+        </div>
+        <footer className={drawer ? 'expanded' : ''}>
+          <button className="row foot" onClick={() => expand(!drawer)}>
+            <SquareTerminal />
+            Run output{r && <span className={'status ' + r.status}>{r.status}</span>}
+            <span className="spacer" />
+            {!small && saveStatus}
+            <span>{f.nodes.length} nodes</span>
+            {drawer ? <PanelBottomClose /> : <PanelBottomOpen />}
+          </button>
+          {drawer && (
+            <div className="scroll">
+              <Output r={r} />
+            </div>
+          )}
+        </footer>
+      </div>
+      {m && (
+        <Modal key={m} title={titles[m]} close={close}>
+          {m === 'flows' && (
+            <>
+              <div className="list">
+                {data.flows.map((x) => (
+                  <button key={x.id} className="item row" onClick={() => select(x.id)}>
+                    <Workflow />
+                    <strong>{x.title}</strong>
+                    {x.id === f.id ? <Check /> : <small>{x.nodes.length} nodes</small>}
+                  </button>
+                ))}
+              </div>
+              <div className="row actions">
+                <button className="primary" onClick={() => show({ type: 'create' })}>
+                  <Plus />
+                  New workflow
+                </button>
+                <Btn label="Rename" onClick={() => show({ type: 'rename', rev: data.rev })}>
+                  <Pencil />
+                </Btn>
+                <Btn
+                  label="Delete workflow"
+                  disabled={data.flows.length < 2}
+                  onClick={() => show({ type: 'remove', rev: data.rev })}
+                >
+                  <Trash2 />
+                </Btn>
+              </div>
+            </>
+          )}
+          {['rename', 'create'].includes(m) && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const title = e.target.elements.title.value.trim()
+                if (!title) return err('Enter a name.')
+                if (m === 'rename') {
+                  if (data.rev !== modal.rev) return err('Workspace changed. Reopen to rename.')
+                  update({ ...f, title })
+                  close()
+                } else {
+                  const id = crypto.randomUUID()
+                  if (
+                    await store([
+                      ...data.flows,
+                      { id, title, nodes: [makeNode('start', 'a', 0, 0)], edges: [] },
+                    ])
+                  )
+                    select(id)
+                }
+              }}
+            >
+              <label>
+                Workflow name
+                <input
+                  name="title"
+                  required
+                  autoFocus
+                  maxLength={55}
+                  defaultValue={m === 'rename' ? f.title : ''}
+                  placeholder="Untitled workflow"
+                />
+              </label>
+              <button className="primary">{m === 'rename' ? 'Save name' : 'Create workflow'}</button>
+            </form>
+          )}
+          {m === 'remove' && (
+            <>
+              <p>Delete “{f.title}” and its nodes on both devices?</p>
+              <button
+                className="danger"
+                disabled={data.rev !== modal.rev}
+                onClick={async () => {
+                  const rest = data.flows.filter((x) => x.id !== f.id)
+                  if (await store(rest)) select(rest[0].id)
+                }}
+              >
+                Delete workflow
+              </button>
+            </>
+          )}
+          {m === 'edit' && data.rev !== modal.rev && (
+            <p className="bad">
+              The workspace changed on another device. Reopen the node to review its latest settings.
+            </p>
+          )}
+          {m === 'edit' && data.rev === modal.rev && (
+            <Settings
+              f={f}
+              id={modal.id}
+              save={update}
+              close={close}
+              scripts={data.scripts}
+              open={show}
+            />
+          )}
+          {m === 'edge' && (
+            <>
+              <p>
+                Disconnect these nodes? Reconnect by dragging between ports or choosing “Run after” in
+                node settings.
+              </p>
+              <button
+                className="secondary"
+                onClick={() => {
+                  update({ ...f, edges: f.edges.filter((e) => e[1] !== modal.id) })
+                  close()
+                }}
+              >
+                Disconnect
+              </button>
+            </>
+          )}
+          {m === 'add' && (
+            <Library
+              add={(k) => {
+                if (f.nodes.some((n) => n.id === modal.id)) addNode(f, update, modal.id, k)
+                close()
+              }}
+            />
+          )}
+          {m === 'devices' && <Devices {...{ data, call, open: show, refresh }} />}
+          {m === 'unpair' && (
+            <>
+              <p>This removes phone access and disables remote shutdown. Pair again with a new code.</p>
+              <button
+                className="danger"
+                onClick={async () => {
+                  if (await call('unpair')) {
+                    close()
+                    refresh()
+                  }
+                }}
+              >
+                Disconnect
+              </button>
+            </>
+          )}
+          {m === 'history' && (
+            <>
+              {!data.runs.length && <p>No runs yet. Run your first workflow from the editor.</p>}
+              {data.runs.map((x) => (
+                <details key={x.id}>
+                  <summary>
+                    {x.title} · {x.status}
+                    <small>{now(x.time)}</small>
+                  </summary>
+                  <Output r={x} />
+                </details>
+              ))}
+            </>
+          )}
+          {m === 'inbox' && (
+            <>
+              {!data.messages.length && <p>Messages sent to this device will appear here.</p>}
+              {data.messages.map((x) => (
+                <article key={x.id}>
+                  <small>
+                    {now(x.time)} · {x.from}
+                  </small>
+                  <pre>{x.text}</pre>
+                </article>
+              ))}
+            </>
+          )}
+          {m === 'cmd' && (
+            <>
+              <p>Run a command on the Windows hub. Results appear in Run output.</p>
+              <QuickCommands usage={data.usage} launch={launch} />
+              <h3>Approved scripts</h3>
+              {data.scripts.map((name) => (
+                <div className="row" key={name}>
+                  <button className="row item" onClick={() => launch({ action: 'script', value: name })}>
+                    <FileCode2 />
+                    {name}
+                    <Play />
+                  </button>
+                  {data.pc && (
+                    <Btn label="Revoke script" onClick={() => call('forget', { name })}>
+                      <Trash2 />
+                    </Btn>
+                  )}
+                </div>
+              ))}
+              {data.pc ? (
+                <button className="secondary" onClick={() => show({ type: 'script' })}>
+                  <Plus />
+                  Approve script
+                </button>
+              ) : (
+                !data.scripts.length && <p>No scripts approved on PC.</p>
+              )}
+              <h3>Power</h3>
+              {data.pc || data.power ? (
+                <button className="danger" onClick={() => launch({ action: 'power' })}>
+                  <Power />
+                  Shut down PC
+                </button>
+              ) : (
+                <p>Enable phone shutdown in Devices on the PC.</p>
+              )}
+              {data.shutdown > 0 && (
+                <button className="secondary" onClick={() => call('cancel')}>
+                  Cancel shutdown
+                </button>
+              )}
+            </>
+          )}
+          {m === 'script' && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const input = Object.fromEntries(new FormData(e.target))
+                if (await call('approve', input)) show({ type: 'cmd' })
+              }}
+            >
+              <p>
+                Anyone paired can run this file as your Windows user and read its output. Only approve
+                trusted, non-interactive scripts without secrets. Changes require reapproval.
+              </p>
+              <label>
+                Name
+                <input required name="name" maxLength={32} />
+              </label>
+              <label>
+                Absolute .cmd or .bat path
+                <input name="path" required placeholder="A:\Scripts\daily.cmd" />
+              </label>
+              <button className="primary">Approve script</button>
+            </form>
+          )}
+          {m === 'power' && (
+            <>
+              <p>
+                Save your work first. This will request a Windows shutdown after a 60-second countdown.
+                Open Commands to cancel during the countdown.
+              </p>
+              <button className="danger" onClick={() => launch(modal.input, true)}>
+                Confirm shutdown
+              </button>
+            </>
+          )}
+          {m === 'help' && (
+            <>
+              <img className="wordmark" src="/synk.svg" alt="Synk" />
+              <h3>Build a workflow</h3>
+              <p>
+                Start with the manual trigger. Tap the plus beside a card to append a step. Tap any card
+                to change its settings or choose a different parent. On a PC, you can also drag nodes and
+                connect their ports.
+              </p>
+              <p>
+                Use Arrange to tidy the desktop layout. On phones, steps appear in execution order. The
+                editor saves to your PC automatically.
+              </p>
+              <h3>Run from either device</h3>
+              <p>
+                Pair your phone in Devices. The PC app must stay open. Phone scripts use four built-in
+                browser commands and need the phone page open. Messages queue in the inbox while your
+                phone is away. Scripts and shutdown need PC approval.
+              </p>
+              <p>Ctrl + Enter runs the workflow. Ctrl + Z undoes the last edit.</p>
+            </>
+          )}
+          {error && (
+            <p role="alert" className="bad">
+              {error}
+            </p>
+          )}
+        </Modal>
+      )}
+      {toast && !modal && (
+        <div role="status" className="toast" onClick={() => notify('')}>
+          {toast}
+        </div>
+      )}
+    </main>
+  )
+}
+createRoot(document.getElementById('root')).render(<App />)

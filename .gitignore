@@ -1,0 +1,17 @@
+node_modules/
+build/
+runtime/
+dist/
+*.exe
+*.apk
+*.idsig
+*.zip
+*.keystore
+*.pfx
+*.pem
+*.key
+.env*
+workspace.json
+phone-tls.json
+.vs/
+*.log

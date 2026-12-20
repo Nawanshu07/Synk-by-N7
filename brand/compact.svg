@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="Synk">
+  <rect width="48" height="48" rx="11" fill="#1B1522"/>
+  <path d="M30 12H20C11 12 11 21 19 23L28 25C36 27 36 36 27 36H16" stroke="#FF6A51" stroke-width="4.5"/>
+  <g stroke="#FFF4EE" stroke-width="2.4" stroke-linecap="round">
+    <rect x="29" y="7" width="13" height="10" rx="1.75"/>
+    <path d="M35.5 17V20M32.5 20H38.5" stroke-width="2"/>
+    <rect x="6" y="29" width="10" height="13" rx="2"/>
+  </g>
+</svg>
