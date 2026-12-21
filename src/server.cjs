@@ -17,7 +17,7 @@ const id = (s) =>
   typeof s === 'string' && /^[a-z0-9-]{1,48}$/i.test(s) && !Object.hasOwn(Object.prototype, s)
 const valid = (s, n) => typeof s === 'string' && s.length <= n
 function validFlows(flows, previous = []) {
-  assert(Array.isArray(flows) && flows.length && flows.length <= 30, 'Keep between 1 and 30 workflows.')
+  assert(Array.isArray(flows) && flows.length <= 30, 'Keep up to 30 workflows.')
   const ids = new Set()
   for (const f of flows) {
     assert(f && id(f.id) && !ids.has(f.id) && valid(f.title, 55) && f.title.trim())
@@ -263,7 +263,6 @@ function createHub(
     power: db.power,
     scripts: db.scripts.map((s) => s.name),
     shutdown,
-    usage: db.usage || {},
     lanIp: pc ? db.lanIp : undefined,
     internet: !!db.internet,
     viaRelay: !!db.relay,
@@ -304,8 +303,6 @@ function createHub(
                 "$ErrorActionPreference='Stop'; " + metrics[n.value],
               ])
             : await execute('cmd.exe', ['/d', '/c', presets[n.value]])
-          db.usage ??= {}
-          db.usage[n.value] = (db.usage[n.value] || 0) + 1
           break
         case 'script': {
           const s = db.scripts.find((s) => s.name === n.value)

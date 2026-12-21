@@ -16,7 +16,7 @@
   --canvas: #19191c;
   --line: #39393d;
   --dim: #b8b8c0;
-  --accent: #ff7145;
+  --accent: #d97757;
   --accent-text: #ff9967;
   --green: #63d6ac;
   --wire: #9f9997;
@@ -210,7 +210,7 @@ strong {
   color: #28140d;
 }
 .primary:hover {
-  background: #ff8b62;
+  background: #e28a6d;
 }
 .run svg {
   width: 15px;

@@ -5,7 +5,7 @@
   --raised: #23232c;
   --stroke: #363640;
   --quiet: #ababba;
-  --ember: #ff815e;
+  --ember: #d97757;
   --ease: cubic-bezier(0.18, 0.8, 0.25, 1);
   --accent: var(--ember);
   --peach: #ff906d;
@@ -100,16 +100,9 @@
 .pair-shell .scan-action,
 .handset .run-now,
 .handset .primary {
-  background: linear-gradient(112deg, #ff956a, #ff7651 72%, #ff8057);
-  color: #28140f;
-  box-shadow:
-    inset 0 1px #ffffff45,
-    0 4px 14px #ff5a2914;
-}
-.pair-shell .scan-action {
-  box-shadow:
-    inset 0 1px #ffffff65,
-    0 6px 25px #ff593026;
+  background: #d97757;
+  color: #1c100c;
+  box-shadow: none;
 }
 .pair-shell .scan-action svg {
   width: 22px;
@@ -377,12 +370,12 @@
   padding: 17px;
   border-radius: 19px;
   gap: 12px;
-  background: linear-gradient(112deg, #2b282f, #22222c 76%);
+  background: #26262e;
   border-color: #403942;
   margin-bottom: 13px;
 }
 .handset .run-row.windows-row {
-  background: linear-gradient(112deg, #262732, #22222b);
+  background: #242530;
   border-color: #383a46;
 }
 .run-row .flow-name {
@@ -511,32 +504,10 @@
 .handset .event-new > svg {
   color: #b3b0be;
 }
-.recent .home-title {
-  margin-bottom: 3px;
-}
-.recent > button {
-  width: 100%;
-  min-height: 50px;
-  justify-content: flex-start;
-  gap: 12px;
-  border-radius: 0;
-  border-bottom: 1px solid #ffffff10;
-}
-.recent > button svg {
-  color: var(--quiet);
-}
-.recent > button span {
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-.recent small {
-  margin-left: auto;
-  font-size: 12px;
-}
-.handset :is(.recent, .page-history) .Completed {
+.handset .page-history .Completed {
   color: var(--green);
 }
-.handset :is(.recent, .page-history) .Failed {
+.handset .page-history .Failed {
   color: #ff9383;
 }
 .handset .page-history details summary {
@@ -559,7 +530,7 @@
   border: 1px solid #ff856138;
 }
 .handset .terminal-entry {
-  background: linear-gradient(116deg, #402c28, #27242c);
+  background: #352726;
   border-color: #614038;
 }
 .handset .event-grid button {
@@ -695,7 +666,6 @@
   }
   .handset .run-row,
   .handset .event-new,
-  .recent > button,
   .handset .page-history details,
   .handset .quickcmd button,
   .access-list > div,
@@ -763,3 +733,45 @@
     transform: scale(1.12);
   }
 }
+
+.empty-studio { margin: auto; text-align: center; padding: 24px; }
+.empty-studio button { margin: 6px; }
+.handset .run-row .delete-flow {
+  width: 40px; height: 44px; padding: 0; color: #bebdc5;
+  background: transparent; margin-left: -6px; justify-content: center;
+}
+.handset .run-row .delete-flow:active { color: #ff9989; background: #472725; }
+.event-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.event-form h3 { display: flex; align-items: center; gap: 10px; font-size: 17px; margin: 22px 0 12px; }
+.event-form h3:first-child { margin-top: 4px; }
+.event-form h3 b { background: #49312c; color: #ffae90; border-radius: 50%; width: 25px; line-height: 25px; text-align: center; font-size: 14px; }
+.trigger-preview { display: grid; gap: 6px; background: #28282e; border-radius: 14px; padding: 14px; margin-top: 14px; overflow-wrap: anywhere; }
+.trigger-preview strong { display: flex; align-items: center; gap: 8px; color: #ffac91; }
+.trigger-preview small { color: #c1bfc6; line-height: 1.45; }
+.event-form .primary { margin-top: 14px; min-height: 48px; }
+
+.saved-cmd, .saved-cmd form, .saved-cmd article, .saved-cmd label, .cmd-zero {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.saved-cmd { margin-top: 22px; grid-template-columns: minmax(0,1fr); }
+.saved-cmd .home-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.saved-cmd .home-title h3 { margin: 0; font-size: clamp(16px, 4.6vw, 19px); }
+.saved-cmd .home-title .primary { font-size: 13px; padding: 10px; }
+.saved-cmd form, .saved-cmd article, .cmd-zero {
+  background: #25252e;
+  border: 1px solid #383842;
+  border-radius: 16px;
+  padding: 15px;
+  overflow-wrap: anywhere;
+}
+.saved-cmd code, .saved-cmd label:nth-child(2) input { font: 15px/1.45 monospace; color: #f5c3af; }
+.saved-cmd code { white-space: pre-wrap; }
+.saved-cmd small, .cmd-zero span { color: #b7b7c2; line-height: 1.45; font-size: 14px; }
+.saved-cmd .row { gap: 6px; flex-wrap: wrap; }
+.saved-cmd .row button { min-width: 42px; min-height: 44px; border-radius: 12px; }
+.saved-cmd button.primary { margin-left: auto; padding-inline: 12px; gap: 6px; }
+.saved-cmd article button:not([class]) { background: #34343e; color: #dddde4; }
+.cmd-zero { text-align: center; justify-items: center; padding: 30px 18px; }
+.cmd-zero svg { color: #d97757; }

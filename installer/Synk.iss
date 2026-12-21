@@ -14,9 +14,9 @@ OutputBaseFilename=Synk-Windows-Setup
 AppMutex=Local\AutomationWorkflowHub47831
 #endif
 AppName=Synk
-AppVersion=1.3.0-beta.13
+AppVersion=1.3.0-beta.16
 AppPublisher=N7
-VersionInfoVersion=1.3.0.13
+VersionInfoVersion=1.3.0.16
 AppSupportURL=https://github.com/Nawanshu07/Synk-by-N7/issues
 AppUpdatesURL=https://github.com/Nawanshu07/Synk-by-N7/releases
 PrivilegesRequired=lowest

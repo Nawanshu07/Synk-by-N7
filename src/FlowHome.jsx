@@ -20,8 +20,15 @@ import {
   Power,
   Vibrate,
   LoaderCircle,
-  History,
 } from 'lucide-react'
+
+import { makeNode, tools } from './model'
+
+export function removeTriggers(flow) {
+  const rules = status().rules
+  const keep = rules.filter(r => r.desktop || r.flow !== flow)
+  return keep.length === rules.length || window.Companion.saveEvents(JSON.stringify(keep)) !== false
+}
 
 const events = {
   plug: ['Charger connected', PlugZap],
@@ -99,6 +106,9 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
         </button>
       </div>
       <section className="flow-library">
+        {!options.length && <button className="event-new" onClick={() => show({type:'event'})}>
+          <Zap size={20}/><span>Create your first automation<small>Choose when it starts and what your PC does.</small></span>
+        </button>}
         {options.map((item, i) => {
           const f = item.desktop ? data.mobileFlows[i - data.flows.length] : data.flows[i]
           const run = data.runs.find((r) => r.flow === item.flow)
@@ -152,6 +162,10 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
                 )}
                 {working ? 'Running' : 'Run'}
               </button>
+              {!item.desktop && <button className="delete-flow" aria-label={'Delete ' + item.name}
+                disabled={disabled || running} onClick={() => show({type:'remove', flow:f.id})}>
+                <Trash2 size={17}/>
+              </button>}
               {actions.length > 0 && (
                 <button
                   className="action-strip"
@@ -255,23 +269,6 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
           {info.last}
         </p>
       )}
-      {data.runs.length > 0 && (
-        <section className="recent">
-          <div className="home-title">
-            <h3>Recent runs</h3>
-            <button className="add-event" onClick={() => show({ type: 'history' })}>
-              View all <ChevronRight size={15} />
-            </button>
-          </div>
-          {data.runs.slice(0, 3).map((r) => (
-            <button key={r.id} onClick={() => show({ type: 'history', runId: r.id })}>
-              <History size={17} />
-              <span>{r.title}</span>
-              <small className={r.status}>{r.status}</small>
-            </button>
-          ))}
-        </section>
-      )}
     </section>
   )
 }
@@ -314,15 +311,21 @@ export function PCGraph({ data, modal }) {
   )
 }
 
-export function EventForm({ data, rule, done }) {
+export function EventForm({ data, rule, done, store, saving }) {
   const [info, sync] = useState(status)
   const [event, choose] = useState(rule?.event || 'plug')
   const [ssid, setSSID] = useState(rule?.ssid || '')
   const options = targets(data)
-  const [key, setKey] = useState(rule?.key || options.find((t) => !t.blocked)?.key || '')
+  const [key, setKey] = useState(rule?.key || '')
   const [error, warn] = useState('')
   const wifi = ['join', 'leave'].includes(event)
   const target = options.find((t) => t.key && t.key === key)
+  const [name, rename] = useState('')
+  const action = key.startsWith('cmd:') ? tools[key.slice(4)] : null
+  const script = key.startsWith('script:') && data.scripts.includes(key.slice(7)) ? key.slice(7) : ''
+  const label = action?.[0] || script
+  const ready = label || (target && !target.blocked)
+  const summary = ['When I plug in my phone', 'When I unplug my phone', 'When I join ', 'When I leave '][Object.keys(events).indexOf(event)] + (wifi ? ssid || 'Wi-Fi' : '')
   useEffect(() => {
     if (!wifi) return
     const update = () => {
@@ -336,15 +339,31 @@ export function EventForm({ data, rule, done }) {
   }, [wifi])
   if (!window.Companion?.saveEvents)
     return <p>Open the updated Android app to monitor charging and Wi-Fi events.</p>
-  function save(mode) {
+  async function save(mode) {
+    if (saving) return
+    warn("")
     const list = status().rules.filter((r) => r.id !== rule?.id)
     if (mode === 'pause') list.push({ ...rule, enabled: false })
     if (mode === 'enable') {
-      if (!target || target.blocked || !target.key) return warn('Review the selected workflow first.')
+      if (!ready) return warn('Choose a PC action or workflow.')
       if (list.some((r) => r.event === event && r.key === key && r.ssid === (wifi ? ssid : '')))
         return warn('This trigger already exists.')
       if (list.length >= 30) return warn('You can save up to 30 triggers.')
-      list.push({ ...target, id: crypto.randomUUID(), enabled: true, event, ssid: wifi ? ssid : '' })
+      let selected = target
+      if (label) {
+        const id = crypto.randomUUID()
+        const title = (name.trim() || label).slice(0,55)
+        const flow = {id, title, nodes:[
+          {...makeNode('start','a',0,0), value:'mobile'},
+          {...makeNode(script ? 'script' : 'cmd','b',302,0), value:script || key.slice(4)}
+        ], edges:[['a','b']]}
+        const saved = await store([...data.flows, flow])
+        if (!saved) return
+        selected = targets(saved).find(t => t.flow === id)
+        if (!selected?.key) return warn('Workflow saved. Update Synk on Windows to enable triggers.')
+        setKey(selected.key)
+      }
+      list.push({ ...selected, id: crypto.randomUUID(), enabled: true, event, ssid: wifi ? ssid : '' })
     }
     if (window.Companion.saveEvents(JSON.stringify(list)) === false)
       return warn('Could not save. Update both apps and check the connection.')
@@ -358,7 +377,8 @@ export function EventForm({ data, rule, done }) {
         save('enable')
       }}
     >
-      <h3>When this happens</h3>
+      <fieldset disabled={saving}>
+      <h3><b>1</b> When my phone…</h3>
       <div className="event-grid">
         {Object.entries(events).map(([k, [title, Icon]]) => (
           <button type="button" key={k} aria-pressed={event === k} onClick={() => choose(k)}>
@@ -370,7 +390,7 @@ export function EventForm({ data, rule, done }) {
       {wifi && (
         <>
           <label>
-            Wi-Fi name (SSID)
+            Wi-Fi name
             <input
               value={ssid}
               maxLength={32}
@@ -404,24 +424,28 @@ export function EventForm({ data, rule, done }) {
           )}
         </>
       )}
-      <label>
-        Run this workflow
-        <select value={key} onChange={(e) => setKey(e.target.value)}>
-          {!target && <option value="">Choose a workflow</option>}
-          {options.map((t, i) => (
-            <option key={i} value={t.key || ''} disabled={!t.key}>
-              {t.name}
-              {t.desktop ? ' · Windows' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p>
-        {target?.blocked ||
-          (!target
-            ? 'Select a current workflow. If it changed, review its steps before enabling.'
-            : 'Runs without confirmation. Android shows a notification while monitoring. The paired PC must be reachable when this happens.')}
-      </p>
+      <h3><b>2</b> Then on my PC</h3>
+      <select aria-label="PC action or workflow" value={target || label ? key : ''} onChange={e=>{setKey(e.target.value);warn('')}}>
+        <option value="">Choose what to do</option>
+        <optgroup label="PC actions">{Object.entries(tools).map(([id,[text]]) =>
+          <option key={id} value={'cmd:'+id}>{text}</option>)}</optgroup>
+        {!!data.scripts.length && <optgroup label="Approved scripts">{data.scripts.map(s =>
+          <option key={s} value={'script:'+s}>{s}</option>)}</optgroup>}
+        {!!options.length && <optgroup label="Existing workflows">{options.map((t,i) =>
+          <option key={i} value={t.key || ''} disabled={!t.key}>{t.name}{t.desktop ? ' · Windows' : ''}</option>)}</optgroup>}
+      </select>
+      {label && <>
+        <p>{action?.[1] || 'Run this PC-approved script.'}</p>
+        <label>Workflow name (optional)
+          <input maxLength={55} placeholder={label} value={name} onChange={e=>rename(e.target.value)}/>
+        </label>
+      </>}
+      {target?.blocked && <p className="bad">{target.blocked}</p>}
+      {rule && !target && !label && <p>Workflow changed. Review it before enabling again.</p>}
+      {ready && <div className="trigger-preview">
+        <span>{summary}</span><strong><Zap size={16}/>{label || target.name}</strong>
+        <small>Runs automatically without confirmation while the PC is reachable.</small>
+      </div>}
       {wifi && (
         <p>
           Use a trusted network. Different routers can share a name.
@@ -434,8 +458,7 @@ export function EventForm({ data, rule, done }) {
       <button
         className="primary"
         disabled={
-          !target ||
-          !!target.blocked ||
+          saving || !ready ||
           (wifi && (!info.permission || !info.location || !ssid.trim()))
         }
       >
@@ -455,6 +478,7 @@ export function EventForm({ data, rule, done }) {
           </button>
         </div>
       )}
+      </fieldset>
     </form>
   )
 }

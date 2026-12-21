@@ -11,8 +11,15 @@ export function pairedTerminal(api) {
   function write(payload) {
     const s = session
     if (!s?.id) return
+    const last = s.pending
+    if (last?.text && payload.text && last.text.length + payload.text.length <= 65536) {
+      last.text += payload.text
+      return
+    }
+    s.pending = payload
     s.queue = s.queue
       .then(async () => {
+        if (s.pending === payload) s.pending = null
         if (session === s) await api('cmdwrite', { id: s.id, ...payload })
       })
       .catch((e) => {

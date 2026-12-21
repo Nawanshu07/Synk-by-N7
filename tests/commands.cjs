@@ -26,7 +26,7 @@ server.on('listening', async () => {
         result = await call('state')
       }
       const r = result.runs[0]
-      console.log(key, r.status, r.lines[0].text.length, result.usage[key])
+      console.log(key, r.status, r.lines[0].text.length)
       if (r.status !== 'Completed') process.exitCode = 1
     }
   } finally {

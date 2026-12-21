@@ -3,7 +3,7 @@
  Title="Synk" Width="1060" Height="686" MinWidth="762" MinHeight="504" Background="#1D1D20" Foreground="#F5F5F7" FontFamily="Inter Text" FontSize="14" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
  <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="18" UseAeroCaptionButtons="False"/></shell:WindowChrome.WindowChrome>
  <Window.Resources>
-  <SolidColorBrush x:Key="TapOrange" Color="#FF7145"/>
+  <SolidColorBrush x:Key="TapOrange" Color="#D97757"/>
   <SolidColorBrush x:Key="TapInk" Color="#28140D"/>
   <SolidColorBrush x:Key="CanvasBase" Color="#19191C"/>
   <SolidColorBrush x:Key="CanvasDot" Color="#414043"/>

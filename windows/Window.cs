@@ -11,8 +11,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
 [assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.13")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0-beta.13")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.16")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0-beta.16")]
 [assembly: System.Reflection.AssemblyCompany("N7")]
 [assembly: System.Reflection.AssemblyTitle("Synk")]
 [assembly: System.Reflection.AssemblyProduct("Synk")]

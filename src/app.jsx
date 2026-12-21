@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Workflow,
+  Zap,
   MonitorSmartphone,
   FolderOpen,
   History,
@@ -26,8 +27,6 @@ import {
   PanelBottomClose,
   AlertCircle,
   FileCode2,
-  BatteryCharging,
-  HardDrive,
   Network,
   Timer,
   Cpu,
@@ -38,7 +37,6 @@ import {
   User,
   Calendar,
   ArrowRight,
-  PlayCircle, Volume1, Volume2, VolumeX, FolderPlus, ScanLine, Settings2, ListRestart,
 } from 'lucide-react'
 import Editor, { Library, Tile, Btn, addNode, connect } from './Editor'
 import { kinds, commands, tools, makeNode, phoneSteps } from './model'
@@ -46,10 +44,11 @@ import '@xyflow/react/dist/style.css'
 import { TerminalEntry, TerminalPage, ServerCheck } from './Terminal'
 import './style.css'
 import './phone.css'
-import { FlowHome, EventForm, PCGraph } from './FlowHome'
+import { FlowHome, EventForm, PCGraph, removeTriggers } from './FlowHome'
 import './home.css'
 import Pairing from './Pairing'
 import './mobile.css'
+import SavedCommands from './SavedCommands'
 const hash = new URLSearchParams(location.hash.slice(1))
 if (location.hash) history.replaceState(null, '', '/')
 const desktop = hash.get('pc') || sessionStorage.getItem('pc')
@@ -779,60 +778,6 @@ function MobileTriggers({ data, call, store, launch, select, saving }) {
     </>
   )
 }
-const quickIcons = {
-  media: PlayCircle, quieter: Volume1, louder: Volume2, mute: VolumeX,
-  downloads: FolderOpen, workspace: FolderPlus, large: HardDrive, snip: ScanLine,
-  startup: ListRestart, sound: Settings2, report: BatteryCharging, rebootcheck: Monitor,
-}
-function QuickCommands({ usage, launch }) {
-  const [q, set] = useState('')
-  const popular = Object.keys(commands)
-    .filter((k) => usage[k])
-    .sort((a, b) => usage[b] - usage[a])
-    .slice(0, 4)
-  const quick = [...new Set([...popular,'media','quieter','louder','mute'])].slice(0,4)
-  const run = (value) => launch({ action: 'cmd', value })
-  const matches = Object.entries(commands).filter(([k, n]) =>
-    (n + ' ' + k + ' ' + tools[k][1]).toLowerCase().includes(q.trim().toLowerCase()),
-  )
-  return (
-    <>
-      <input
-        type="search"
-        className="findcmd"
-        aria-label="Search commands"
-        placeholder="Search commands"
-        value={q}
-        onChange={(e) => set(e.target.value)}
-      />
-      {!q && (
-        <>
-          <h3>{popular.length ? 'Most used' : 'Quick commands'}</h3>
-          <div className="quickcmd">
-            {quick.map((k) => {
-              const Symbol = quickIcons[k] || Play
-              return (
-                <button key={k} onClick={() => run(k)}>
-                  <Symbol size={17} />
-                  {commands[k]}
-                </button>
-              )
-            })}
-          </div>
-          <h3>All commands</h3>
-        </>
-      )}
-      {matches.map(([k, n]) => (
-        <button className="cmd-tool" key={k} onClick={() => run(k)}>
-          {React.createElement(quickIcons[k], {size:19})}
-          <span>{n}<small>{tools[k][1]}</small></span>
-          <Play size={14}/>
-        </button>
-      ))}
-      {!matches.length && <p>No matching command.</p>}
-    </>
-  )
-}
 function PairSuccess() {
   const [code, setCode] = useState(() => window.Companion?.pairCode?.())
   if (!code) return null
@@ -874,7 +819,8 @@ function App() {
   const f = data?.flows.find((x) => x.id === id) || data?.flows[0],
     m = modal?.type
   const phoneUI = small || !!window.Companion
-  const home = phoneUI && !editing
+  const home = phoneUI && (!editing || !f)
+  const deleting = data?.flows.find(x => x.id === modal?.flow)
   const tabIndex = (key) =>
     Math.max(
       0,
@@ -1047,7 +993,7 @@ function App() {
       refresh()
       return false
     }
-    return true
+    return d
   }
   function update(next, refit) {
     if (!next) return message(refit)
@@ -1141,7 +1087,7 @@ function App() {
     devices: () => show({ type: 'devices' }),
     phone: data.paired ? (data.online ? 'Phone online' : 'Phone offline') : 'Pair phone',
     runId: r?.id,
-    steps: r?.flow === f.id && r.rev === data.rev ? r.steps : null,
+    steps: f && r?.flow === f.id && r.rev === data.rev ? r.steps : null,
   }
   const saveStatus = (
     <span className={'row saved ' + (lost ? 'bad' : '')}>
@@ -1186,7 +1132,12 @@ function App() {
       )}
       {home && !isPage && <FlowHome editingEvent={m==='event'} {...{data,select,show,launch,call,lost}} disabled={lost||pending||saving}/>}
       {window.Companion && <PairSuccess/>}
-      <div className="studio" inert={isPage || home}>
+      {!f && !phoneUI && <section className="empty-studio">
+        <h2>No workflows yet</h2>
+        <button className="primary" onClick={() => show({type:'create'})}>New workflow</button>
+        <button className="secondary" onClick={() => show({type:'devices'})}>Devices</button>
+      </section>}
+      {f && <div className="studio" inert={isPage || home}>
         <header className="row">
           {phoneUI ? <button className="back-flows" aria-label="Back to flows" onClick={()=>{editGraph(false);expand(false)}}><ArrowRight size={18}/></button> : !library && <img className="synk-icon" src="/icon.svg" alt="Synk" />}
           <button className="name" onClick={() => show({ type: 'flows' })}>
@@ -1231,7 +1182,7 @@ function App() {
             </div>
           )}
         </footer>
-      </div>
+      </div>}
       {m && (
         <Modal
           key={m}
@@ -1241,10 +1192,10 @@ function App() {
           page={isPage ? m : null}
           direction={modal.direction}
         >
-          {m === 'event' && <EventForm data={data} rule={modal.rule} done={close}/>}
+          {m === 'event' && <EventForm store={store} saving={saving || lost} data={data} rule={modal.rule} done={close}/>}
           {m === 'pcgraph' && <PCGraph data={data} modal={modal}/>}
-          {m === 'terminal' && <TerminalPage key={data.cmd?.id} cmd={data.cmd} api={api} lost={lost} close={close} />}
-          {m === 'flows' && (
+          {m === 'terminal' && <TerminalPage preset={modal.preset} key={data.cmd?.id} cmd={data.cmd} api={api} lost={lost} close={close} />}
+          {m === 'flows' && f && (
             <>
               <button className="new-workflow" onClick={() => show({ type: 'create' })}>
                 <Plus />
@@ -1273,15 +1224,15 @@ function App() {
                 </Btn>
                 <Btn
                   label="Delete workflow"
-                  disabled={data.flows.length < 2}
-                  onClick={() => show({ type: 'remove', rev: data.rev })}
+                  disabled={saving || lost || running}
+                  onClick={() => show({ type: 'remove', flow:f.id })}
                 >
                   <Trash2 />
                 </Btn>
               </div>
             </>
           )}
-          {['rename', 'create'].includes(m) && (
+          {(m === 'create' || (m === 'rename' && f)) && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault()
@@ -1303,12 +1254,15 @@ function App() {
                 }
               }}
             >
+              {m === 'create' && window.Companion?.saveEvents && <button type="button" className="event-new" onClick={()=>show({type:'event'})}>
+                <Zap size={20}/><span>Run automatically<small>Choose a phone event and a PC action</small></span>
+              </button>}
               <label>
-                Workflow name
+                {m === 'create' && window.Companion?.saveEvents ? 'Or name a manual workflow' : 'Workflow name'}
                 <input
                   name="title"
                   required
-                  autoFocus
+                  autoFocus={m === 'rename' || !window.Companion}
                   maxLength={55}
                   defaultValue={m === 'rename' ? f.title : ''}
                   placeholder="Untitled workflow"
@@ -1321,13 +1275,16 @@ function App() {
           )}
           {m === 'remove' && (
             <>
-              <p>Delete “{f.title}” and its nodes on both devices?</p>
+              <p>Delete “{deleting?.title}” on both devices? This also removes its triggers on this phone.</p>
               <button
                 className="danger"
-                disabled={data.rev !== modal.rev}
+                disabled={!deleting || saving || lost || running || data.rev !== modal.rev}
                 onClick={async () => {
-                  const rest = data.flows.filter((x) => x.id !== f.id)
-                  if (await store(rest)) select(rest[0].id)
+                  const rest = data.flows.filter((x) => x.id !== modal.flow)
+                  if (!await store(rest)) return
+                  if (!removeTriggers(modal.flow)) message('Workflow deleted. Remove its old triggers in Phone triggers.')
+                  if (rest.length && !phoneUI) select(rest[0].id)
+                  else { reset(); editGraph(false); expand(false); close() }
                 }}
               >
                 Delete workflow
@@ -1340,7 +1297,7 @@ function App() {
               settings.
             </p>
           )}
-          {m === 'edit' && data.rev === modal.rev && (
+          {m === 'edit' && f && data.rev === modal.rev && (
             <Settings
               f={f}
               id={modal.id}
@@ -1350,7 +1307,7 @@ function App() {
               open={show}
             />
           )}
-          {m === 'edge' && (
+          {m === 'edge' && f && (
             <>
               <p>
                 Disconnect these nodes? Reconnect by dragging between ports or choosing “Run after”
@@ -1367,7 +1324,7 @@ function App() {
               </button>
             </>
           )}
-          {m === 'add' && (
+          {m === 'add' && f && (
             <Library
               add={(k) => {
                 if (f.nodes.some((n) => n.id === modal.id)) addNode(f, update, modal.id, k)
@@ -1441,8 +1398,10 @@ function App() {
               ) : (
                 <p>Run a command on the Windows hub. Results appear in Run output.</p>
               )}
+              {!data.pc && window.Companion ? (
+                <SavedCommands cmd={data.cmd} lost={lost} open={preset=>show({type:'terminal',preset})}/>
+              ) : <>
               <MobileTriggers {...{data,call,store,launch,select,saving}} />
-              <QuickCommands usage={data.usage} launch={launch} />
               <h3>Approved scripts</h3>
               {data.scripts.map((name) => (
                 <div className="row" key={name}>
@@ -1478,6 +1437,7 @@ function App() {
               ) : (
                 <p>Enable phone shutdown in Devices on the PC.</p>
               )}
+              </>}
               {data.shutdown > 0 && (
                 <button className="secondary" onClick={() => call('cancel')}>
                   Cancel shutdown

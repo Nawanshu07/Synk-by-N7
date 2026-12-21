@@ -94,10 +94,22 @@ export function TerminalEntry({ open, cmd }) {
   )
 }
 
-export function TerminalPage({ api, close, lost, cmd }) {
+export function TerminalPage({ api, close, lost, cmd, preset }) {
   const [info, check] = useServer(api)
   const [phase, stage] = useState('idle')
   const [reason, setReason] = useState('')
+  const draft = useRef(null)
+  const pending = useRef(preset)
+  const [direct, setDirect] = useState(!cmd)
+  function sendKey(seq) {
+    const field = draft.current
+    const line = field?.value || ''
+    bridge.input(seq === '\x03' ? seq : line + seq)
+    if (field) field.value = ''
+    if (seq !== '\r' && seq !== '\x03') setDirect(true)
+    const target = field || terminal.current
+    target.focus()
+  }
   const host = useRef(null),
     terminal = useRef(null)
   const [bridge] = useState(() => (cmd ? pairedTerminal(api) : window.SynkSSH))
@@ -140,16 +152,17 @@ export function TerminalPage({ api, close, lost, cmd }) {
       if (kind === 'data') t.write(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0)))
       if (kind === 'ready') {
         stage('ready')
-        t.options.disableStdin = false
+        t.options.disableStdin = !!cmd
         requestAnimationFrame(() => {
           resize()
-          t.focus()
+          if (!cmd) t.focus()
         })
       }
       if (kind === 'closed') {
         setRemembered(!!bridge.remembered?.())
         t.options.disableStdin = true
         t.reset()
+        setDirect(!cmd)
         stage('idle')
         setReason(payload)
       }
@@ -165,12 +178,25 @@ export function TerminalPage({ api, close, lost, cmd }) {
   useEffect(() => {
     if (lost || (cmd && !cmd.approved)) bridge?.disconnect()
   }, [lost, cmd?.approved])
+  useEffect(() => {
+    if (!live) return
+    terminal.current.options.disableStdin = !direct
+    if (draft.current && pending.current) {
+      draft.current.value = pending.current
+      pending.current = null
+    }
+    const target = draft.current || terminal.current
+    target.focus()
+  }, [live, direct])
   function connect() {
     if (!bridge || !available || lost) return
     setReason('')
     stage('connecting')
     bridge.open(terminal.current.cols, terminal.current.rows)
   }
+  useEffect(() => {
+    if (preset && cmd?.approved) connect()
+  }, [])
   const keys = [
     ['Esc', '\x1b'],
     ['Tab', '\t'],
@@ -229,7 +255,7 @@ export function TerminalPage({ api, close, lost, cmd }) {
                 ? 'Commands run as the current Synk user on your PC.'
                 : 'Open Phone & devices → Devices on the PC and select Approve CMD.'
               : !bridge
-                ? 'Pair the Android app to use the interactive terminal. Quick commands still work here.'
+                ? 'Pair the Android app to use the interactive terminal. Use the paired Android app to run commands.'
                 : lost
                   ? 'Reconnect to Synk on your computer.'
                   : !info
@@ -278,6 +304,28 @@ export function TerminalPage({ api, close, lost, cmd }) {
           )}
         </div>
       )}
+      {live && cmd && (
+        <div className="cmd-compose">
+          <button type="button" onClick={() => {
+            if (draft.current?.value) bridge.input(draft.current.value)
+            setDirect(!direct)
+          }}>{direct ? 'Use line mode' : 'Use live mode'}</button>
+          {direct ? <small>Live keys for interactive prompts</small> : (
+            <>
+              <input ref={draft} aria-label="Command" placeholder="Type a command"
+                autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+                enterKeyHint="send" maxLength={8191}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    sendKey('\r')
+                  }
+                }} />
+              <button aria-label="Send command" onClick={() => sendKey('\r')}><ArrowRight size={18}/></button>
+            </>
+          )}
+        </div>
+      )}
       {live && (
         <div className="keybar">
           {keys.map(([name, seq, Icon]) => (
@@ -285,15 +333,12 @@ export function TerminalPage({ api, close, lost, cmd }) {
               key={name}
               aria-label={name}
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => {
-                bridge.input(seq)
-                terminal.current.focus()
-              }}
+              onClick={() => sendKey(seq)}
             >
               {Icon ? <Icon size={16} /> : name}
             </button>
           ))}
-          <button aria-label="Show keyboard" onClick={() => terminal.current.focus()}>
+          <button aria-label="Show keyboard" onClick={() => (draft.current || terminal.current).focus()}>
             <Keyboard size={18} />
           </button>
         </div>
