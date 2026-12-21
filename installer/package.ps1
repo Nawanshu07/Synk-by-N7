@@ -22,6 +22,8 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notm
   throw 'WebView2 bootstrapper must be signed by Microsoft'
 }
 Copy-Item build\runtime\hub.cjs,build\runtime\node.exe,build\runtime\Microsoft.Web.WebView2.Core.dll,build\runtime\Microsoft.Web.WebView2.Wpf.dll,build\runtime\WebView2Loader.dll -Destination "$stage\runtime"
+New-Item -ItemType Directory "$stage\runtime\node_modules" | Out-Null
+Copy-Item build\runtime\node_modules\node-pty -Destination "$stage\runtime\node_modules" -Recurse
 Copy-Item build\runtime\web\app.css,build\runtime\web\app.js,build\runtime\web\index.html,build\runtime\web\icon.svg,build\runtime\web\synk.svg,build\runtime\web\favicon.png -Destination "$stage\runtime\web"
 $font=[regex]::Match((Get-Content build\runtime\web\app.css -Raw),'inter-latin-wght-normal-[\w-]+\.woff2').Value
 if(!$font){throw 'Could not locate the bundled Inter font'}
@@ -44,6 +46,7 @@ function Write-SynkWizardBitmap([string]$name,[int]$w,[int]$h,[int]$size,[string
 }
 Write-SynkWizardBitmap welcome 492 942 342 '#FFF4EE'
 Write-SynkWizardBitmap header 165 174 134 '#FFFFFF'
+& .\installer\embed-openssh.ps1
 & $Compiler /Qp installer\Synk.iss
 if ($LASTEXITCODE){throw 'Setup compiler failed'}
 Compress-Archive -Path "$stage\*" -DestinationPath dist\Extras\Synk-Windows-Portable.zip -Force

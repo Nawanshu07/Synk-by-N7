@@ -37,12 +37,14 @@ partial class App {
     }
     System.Threading.CancellationTokenSource runs=new System.Threading.CancellationTokenSource();
     async void Execute(Rule rule,Signal signal,int start=0) {
+        string outcome="Finished";
         try {
             bool trace=rule==list.SelectedItem || !rules.Contains(rule);
             await rule.RunAsync(signal,msg=>tray.ShowBalloonTip(4000,rule.Name,msg,Forms.ToolTipIcon.Info),runs.Token,start,edge=>{if(trace) Pulse(edge);});
             Log(rule.Name+"   ·   Workflow finished");
-        } catch (OperationCanceledException) { Log(rule.Name+"   ·   Stopped"); }
-        catch (Exception ex) { Log(rule.Name+"   ·   "+ex.Message); }
+        } catch (OperationCanceledException) { outcome="Stopped"; Log(rule.Name+"   ·   Stopped"); }
+        catch (Exception ex) { outcome="Failed. Check Activity on the PC."; Log(rule.Name+"   ·   "+ex.Message); }
+        finally { if(signal.MobileRequest!=null) CompleteMobile(signal.MobileRequest,outcome); }
     }
     void CancelPending() {
         runs.Cancel();runs.Dispose();runs=new System.Threading.CancellationTokenSource();
@@ -69,6 +71,7 @@ partial class App {
                 } catch (Exception ex) { Log(r.Name + "   ·   " + ex.Message); }
             }
         }
+        RefreshMobile();
         Get<TextBlock>("Status").Text = paused ? "Paused" : engine.Count + " active";
         Get<Button>("Pause").Content = paused ? "\uE768" : "\uE769";
         Get<Button>("Pause").ToolTip = paused ? "Resume all rules" : "Pause all rules";
@@ -82,6 +85,7 @@ partial class App {
         Get<TextBlock>("Hint").Text = trigger == 0 ? "Use * to match all files. File-based actions run per matching event." :
             trigger == 1 ? "Enter local time in 24-hour format, for example 09:30." :
             trigger == 5 ? "Device identity can depend on the USB port. Same model matches the vendor and product ID." :
+            trigger == 7 ? "Enable and save to allow your paired phone to run this workflow from CMD. Add Run command to run a fixed Windows command." :
             trigger == 6 ? "Use Ctrl, Alt or Win with a letter, number or function key. Shift is optional." :
             trigger == 3 ? "Runs when the app starts, manually or automatically. Opening the tray window does not count. Choose Windows sign-in to start with your PC." :
             trigger == 4 ? "Runs when you sign in to Windows after startup or a restart. Enable and save this workflow to launch Synk in the tray at sign-in." :
@@ -131,6 +135,8 @@ partial class App {
         if(String.IsNullOrWhiteSpace(r.Name)) throw new Exception("Enter a workflow name.");
         if(r.Enabled) {
             r.Validate();
+            if(r.HasTrigger(7) && !Prompt(window,"Allow mobile trigger?",
+                "Your paired phone can run all steps connected to this trigger, including commands, as your Windows user. Review the steps before enabling. Disable the workflow and save to revoke access.",PromptKind.Allow)) return;
             foreach(var pair in r.Entries()) if(pair.Value.Trigger==6) engine.CheckShortcut(pair.Value.Event,false);
         }
         if(list.SelectedIndex>=0) next[list.SelectedIndex]=r; else next.Add(r);
@@ -198,6 +204,7 @@ partial class App {
         Click("Maximize", () => window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
         UpdateWindowFrame();
         window.StateChanged += delegate { UpdateWindowFrame(); };
+        InitAppearance();
         InitBuilder();
         InitGraph();
         list = Get<ListBox>("Rules");

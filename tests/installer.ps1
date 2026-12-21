@@ -8,6 +8,7 @@ $qaKey="$uninstall\Synk.N7.SetupTest_is1"
 if (Test-Path $qaKey) { throw 'Remove the previous QA installation before testing' }
 $before=(Get-ItemProperty $real -ErrorAction SilentlyContinue).UninstallString
 if (!(Test-Path $Compiler)) { $Compiler=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe' }
+& .\installer\embed-openssh.ps1
 & $Compiler /Q /DSynkTest installer\Synk.iss
 if ($LASTEXITCODE) { throw 'QA setup compilation failed' }
 $qa=Join-Path (Resolve-Path build).Path ('Installer Test '+[guid]::NewGuid())

@@ -74,7 +74,7 @@ public partial class Rule : System.ComponentModel.INotifyPropertyChanged {
     public void ValidateTrigger() {
         if (String.IsNullOrWhiteSpace(Name))
             throw new Exception("Enter a rule name and an action value.");
-        if (Trigger < 0 || Trigger > 6) throw new Exception("Unknown rule type.");
+        if (Trigger < 0 || Trigger > 7) throw new Exception("Unknown rule type.");
         Event.Validate(Trigger);
         if (Trigger == 0) {
             Local(Folder);

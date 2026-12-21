@@ -4,9 +4,9 @@ The native Windows editor runs rules locally. Open Phone & devices for the share
 
 ## Build a workflow
 
-1. Open **Synk.exe** and choose **New workflow** (Ctrl+N). Enter a name, choose **Create workflow**, then click **Add trigger**.
-2. Pick **Time** for a daily local time, **Event** for file arrivals, renames or session unlock, or **Startup** for app launch or Windows sign-in.
-3. Click **Done**, then use **+** to append actions. Click a node to edit it. Removing an action reconnects its neighbors.
+1. Open **Synk.exe** and choose **New workflow** (Ctrl+N). Enter a name and select what starts the workflow.
+2. Choose a mobile button, daily schedule, keyboard shortcut, file event, USB device, unlock, app launch or Windows sign-in. Choose **Set up trigger** and review its options. **Choose later** opens a blank draft instead.
+3. Click **Add trigger**, then use **+** to append actions. Click a node to edit it. Removing an action reconnects its neighbors.
 4. **Test flow** performs the actions immediately, even when paused. **Save flow** (Ctrl+S) persists the workflow. Save before switching workflows or starting a new one (Ctrl+N).
 5. Drag nodes to reposition them. Drag empty space to pan, scroll to zoom, click the percentage to fit or choose **Arrange** to straighten the chain. Position does not change execution order.
 

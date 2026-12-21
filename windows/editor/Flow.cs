@@ -22,7 +22,7 @@ public static class Flow {
         if(step.Check<0 || step.Check>=Checks.Length || String.IsNullOrWhiteSpace(step.Value))
             throw new Exception("Choose a condition and a value.");
         if(step.Clauses!=null) foreach(var clause in step.Clauses) CheckCondition(clause.AsStep());
-        int limit=step.Check==2?7:(step.Check==6 || step.Check==9)?2:0;
+        int limit=step.Check==2?8:(step.Check==6 || step.Check==9)?2:0;
         int value;
         if(limit>0 && (!int.TryParse(step.Value,out value) || value<0 || value>=limit))
             throw new Exception("Choose an expected value for "+Checks[step.Check]+".");

@@ -14,9 +14,9 @@ OutputBaseFilename=Synk-Windows-Setup
 AppMutex=Local\AutomationWorkflowHub47831
 #endif
 AppName=Synk
-AppVersion=1.3.0-beta.1
+AppVersion=1.3.0-beta.13
 AppPublisher=N7
-VersionInfoVersion=1.3.0.1
+VersionInfoVersion=1.3.0.13
 AppSupportURL=https://github.com/Nawanshu07/Synk-by-N7/issues
 AppUpdatesURL=https://github.com/Nawanshu07/Synk-by-N7/releases
 PrivilegesRequired=lowest
@@ -61,7 +61,36 @@ Filename: "{app}\Android"; Description: "Open the Android installer folder"; Fla
 
 [Code]
 var
-  DesktopShortcut: TNewCheckBox;
+  DesktopShortcut, EnableSSH: TNewCheckBox;
+
+#include "..\build\openssh.iss"
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+  Problem: String;
+begin
+#ifndef SynkTest
+  if (CurStep <> ssPostInstall) or WizardSilent or not EnableSSH.Checked then exit;
+  WizardForm.StatusLabel.Caption := 'Setting up Windows OpenSSH Server...';
+  if not ShellExec('runas', ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoLogo -NoProfile -NonInteractive -EncodedCommand ' + OpenSSHCommand(),
+    ExpandConstant('{win}'), SW_SHOW, ewWaitUntilTerminated, Code) then
+    Problem := 'Administrator approval was cancelled or PowerShell could not start.'
+  else case Code of
+    0: exit;
+    20: Problem := 'Restart Windows before retrying.';
+    10: Problem := 'Check your internet connection and Windows Update access.';
+    31: Problem := 'Existing firewall settings were preserved. Check SSH access with your administrator.';
+    30: Problem := 'Windows could not configure the private network firewall rule.';
+    40: Problem := 'Windows could not start SSH or enable automatic startup.';
+    50: Problem := 'OpenSSH is not listening on TCP port 22.';
+    else Problem := 'PowerShell returned code ' + IntToStr(Code) + '.';
+  end;
+  MsgBox('Synk installed, but the phone terminal needs attention.' + #13#10 + Problem +
+    '  Exit Synk and run setup again to retry.', mbInformation, MB_OK);
+#endif
+end;
 
 function InitializeSetup(): Boolean;
 begin
@@ -79,6 +108,14 @@ begin
   DesktopShortcut.Width := WizardForm.ReadyMemo.Width;
   DesktopShortcut.Top := WizardForm.ReadyMemo.Top + WizardForm.ReadyMemo.Height - DesktopShortcut.Height;
   WizardForm.ReadyMemo.Height := WizardForm.ReadyMemo.Height - DesktopShortcut.Height - ScaleY(10);
+  EnableSSH := TNewCheckBox.Create(WizardForm);
+  EnableSSH.Parent := WizardForm.ReadyPage;
+  EnableSSH.Caption := 'Enable separate SSH password login (optional, admin required)';
+  EnableSSH.Left := DesktopShortcut.Left;
+  EnableSSH.Width := DesktopShortcut.Width;
+  EnableSSH.Top := DesktopShortcut.Top - DesktopShortcut.Height - ScaleY(5);
+  EnableSSH.Checked := False;
+  WizardForm.ReadyMemo.Height := WizardForm.ReadyMemo.Height - EnableSSH.Height - ScaleY(5);
   DesktopShortcut.Checked := FileExists(ExpandConstant('{userdesktop}\Synk.lnk'));
 end;
 
@@ -101,7 +138,9 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := 'Synk for Windows' + NewLine + Space + ExpandConstant('{app}') +
     NewLine + NewLine + 'Android companion included' + NewLine + Space +
-    'Find the APK under Phone & devices.';
+    'Find the APK under Phone & devices.' + NewLine + NewLine +
+    'QR pairing supports CMD without OpenSSH.' + NewLine + Space +
+    'Optional OpenSSH allows separate Windows logins from the private local subnet and stays installed after Synk is removed.';
   if not HasWebView() then
     Result := Result + NewLine + NewLine + 'Microsoft WebView2 will need an internet connection.';
 end;

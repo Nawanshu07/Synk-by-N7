@@ -9,13 +9,64 @@ WINDOWS
 4. Open Phone & devices for pairing, shared workflows and quick commands.
    Use a Notification step with Also send to paired phone to forward alerts.
 
+APPEARANCE
+Drag the right edge of the sidebar to resize it. Double-click it to reset.
+Choose Aa next to Synk to change the typeface and text size.
+Synk saves these settings on this PC.
+
 ANDROID (optional)
 1. Copy Synk-Android.apk to your phone and open it to install.
-   You can also find it in Synk on Windows under Phone & devices > Devices > Show Android installer.
-2. Connect both devices to the same trusted Wi-Fi. Leave Synk open on the PC.
-3. On Windows, open Phone & devices > Devices, pick your Wi-Fi adapter and choose Show Android QR.
+   Use the standalone APK for the latest phone UI and scanner.
+2. Keep the PC awake and Synk running. Internet works over mobile data
+   or Wi-Fi without a VPN. Update both apps before pairing.
+3. On Windows, open Phone & devices > Devices. Choose Internet for remote
+   access or Same Wi-Fi for local use. Choose Show Android QR.
+   Disconnect any old pairing first. Wait for the QR to appear.
 4. On Android, open Synk and tap Scan QR code. Scan within two minutes.
+   Tap the preview to focus. For a screenshot, use Open QR image under
+   Use pairing link. You can also paste the link from the PC directly.
    Keep the QR private. It grants access to your workflows and approved actions.
+
+   Check the matching code on both devices before approving CMD on the PC.
+   Pause internet access in Devices to stop remote connections without
+   unpairing. The Cloudflare relay hibernates when idle. Free limits apply.
+
+PHONE AUTOMATIONS
+1. Flows opens with a Run button for each workflow. Tap the name to see
+   its graph. Edit shared workflows here and Windows workflows on the PC.
+2. Tap Add trigger, then choose charger connected, charger disconnected,
+   join Wi-Fi or leave Wi-Fi. For Wi-Fi, turn on Location, grant precise
+   location to Synk and enter the exact network name or tap Use.
+3. Select a workflow. Tap Enable trigger. The next matching change runs
+   it automatically. Keep the PC awake with Synk running and reachable.
+   Use Internet mode if leaving your PC's Wi-Fi.
+4. Tap the settings icon on a trigger to pause, edit or remove it.
+   Pause all is available in the monitoring notification. Open Synk again
+   after restarting the phone or if Android stops the monitor.
+5. If a workflow changes, review it and select it again in trigger settings.
+
+For a manual button, choose CMD > Add shortcut. Choose an action or an
+approved PC script. Tap Save shortcut. Edit adds steps to the workflow.
+
+CREATE A WINDOWS AUTOMATION
+1. Select New workflow. Name it and choose Mobile trigger under
+   What starts this workflow? Choose Set up trigger, then Add trigger.
+2. Add Run command. Enter a command on the PC, such as notepad.exe.
+3. Turn on Enabled, choose Save flow, then Allow and save.
+4. On the paired phone, open CMD > Run from phone. Tap the workflow and confirm.
+5. Disable the workflow and save to revoke it. Exit Synk to stop the hub.
+
+DIRECT TERMINAL (Android)
+1. Install both updates. For an older pairing, disconnect the phone on the
+   PC, reset the phone connection and scan a new Android QR.
+2. Compare the code on the phone with the one in Devices on the PC.
+   If both match, click Approve CMD. This grants full command access as the
+   Windows user running Synk, including file changes and shutdown.
+3. On Android choose CMD > Open terminal > Connect to PC.
+   No Windows username, password or OpenSSH installation is needed.
+4. Keep Synk running. Devices > Revoke CMD closes the session and blocks new
+   ones. Disconnect phone removes the pairing. Programs started may continue.
+   Anyone using your unlocked phone can use approved access.
 
 This test build is for Windows 10/11 x64 and Android 8 or newer.
 Windows setup is unsigned. The Android app is debug-signed.

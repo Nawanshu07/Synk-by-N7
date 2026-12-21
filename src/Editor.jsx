@@ -142,7 +142,7 @@ const Card = React.memo(function Card({ id, data: { node: n, vertical, stage, le
   const { append } = useContext(Actions),
     k = n.kind
   const desc =
-    { cmd: commands[n.value], wait: n.value + ' seconds', script: n.value || 'Choose a script' }[k] ||
+    { start:n.value==='mobile'?'Tap in CMD':null, cmd: commands[n.value] || ('Saved · '+n.value), wait: n.value + ' seconds', script: n.value || 'Choose a script' }[k] ||
     kinds[k][2]
   return (
     <div className={'node ' + k + (selected ? ' selected' : '') + ' ' + (stage || '')}>
@@ -150,7 +150,7 @@ const Card = React.memo(function Card({ id, data: { node: n, vertical, stage, le
       <div className="row nodebody">
         <Tile kind={k} size={20} />
         <div>
-          <strong>{kinds[k][0]}</strong>
+          <strong>{k==='start' && n.value==='mobile'?'CMD shortcut':kinds[k][0]}</strong>
           <small>{desc}</small>
         </div>
         <StepState stage={stage} />
@@ -484,7 +484,7 @@ export function addNode(f, update, id, kind, pos) {
   const next = { ...f, nodes: [...f.nodes, n], edges: [...f.edges, [a.id, n.id]] }
   update(next, true)
 }
-function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo }) {
+function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo, eventLabel }) {
   const ids = order(flow)
   const stepsRef = useRef(null),
     len = useRef(ids.length)
@@ -518,7 +518,7 @@ function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo }) {
             parent = flow.edges.find((e) => e[1] === id)?.[0],
             after = flow.nodes.find((x) => x.id === parent)
           const desc =
-            { cmd: commands[n.value], wait: n.value + ' seconds', script: n.value || 'Choose a script' }[
+            { start:n.value==='mobile'?'Tap in CMD':null, cmd: commands[n.value] || ('Saved · '+n.value), wait: n.value + ' seconds', script: n.value || 'Choose a script' }[
               k
             ] || kinds[k][2]
           return (
@@ -534,8 +534,8 @@ function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo }) {
                   <div className="row nodebody">
                     <Tile kind={k} size={20} />
                     <div>
-                      <strong>{kinds[k][0]}</strong>
-                      <small>{desc}</small>
+                      <strong>{k==='start' && eventLabel ? eventLabel : k==='start' && n.value==='mobile'?'CMD shortcut':kinds[k][0]}</strong>
+                      <small>{k==='start' && eventLabel ? 'Phone trigger · manage in Flows' : desc}</small>
                     </div>
                     <StepState stage={steps?.[id]} />
                   </div>

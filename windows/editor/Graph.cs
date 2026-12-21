@@ -15,10 +15,10 @@ partial class App {
     int trigger = -1, editing;
     double zoom = 1, panX, panY;
     Canvas world, viewport;
-    readonly string[] triggers = { "File event", "Daily schedule", "Unlock event", "App launch", "Windows sign-in", "USB device", "Shortcut" };
+    readonly string[] triggers = { "File event", "Daily schedule", "Unlock event", "App launch", "Windows sign-in", "USB device", "Shortcut", "Mobile trigger" };
     readonly string[] verbs = Steps.Titles;
-    readonly string[] icons = { "\uE8F4", "\uE823", "\uE785", "\uE7E8", "\uE782", "\uEA8F", "\uE8F4", "\uECAA", "\uE88E", "\uE765", "\uE756","\uE943","\uE8A5","\uE8F4","\uE8C8","\uE77F","\uE916","\uE995" };
-    readonly string[] colors = { "#FF983F", "#FFB34E", "#B79BFF", "#57D6AE", "#FF8A54", "#FD947A", "#FF983F", "#66DAB4", "#FFC278", "#D6ACFF", "#67DDAC","#FFD370","#FFAB71","#F4C371","#71DFC1","#CCABFF","#FFB34E","#EF92AD" };
+    readonly string[] icons = { "\uE8F4", "\uE823", "\uE785", "\uE7E8", "\uE782", "\uEA8F", "\uE8F4", "\uECAA", "\uE88E", "\uE765", "\uE756","\uE943","\uE8A5","\uE8F4","\uE8C8","\uE77F","\uE916","\uE995","\uE8EA" };
+    readonly string[] colors = { "#FF983F", "#FFB34E", "#B79BFF", "#57D6AE", "#FF8A54", "#FD947A", "#FF983F", "#66DAB4", "#FFC278", "#D6ACFF", "#67DDAC","#FFD370","#FFAB71","#F4C371","#71DFC1","#CCABFF","#FFB34E","#EF92AD","#61D6C2" };
     static Brush Paint(string hex) { return (Brush)new BrushConverter().ConvertFromString(hex); }
     static TextBlock Label(string text, double size, string color) {
         return new TextBlock { Text=text, FontSize=size, Foreground=Paint(color), VerticalAlignment=VerticalAlignment.Center,
@@ -81,6 +81,7 @@ partial class App {
                 Panel("Choose an event","Picker");
             });
             Option(3,"Startup trigger","When you sign in to Windows or launch Synk", () => ConfigureTrigger(editingSource!=null && editingSource.Trigger==3 ? 3:4));
+            Option(18,"Mobile trigger","Run this workflow from CMD on your paired phone",()=>ConfigureTrigger(7));
             Panel("What starts this workflow?", "Picker");
     }
     void AppendMenu(int source,bool otherwise) {
@@ -157,6 +158,8 @@ partial class App {
             Get<TextBlock>("Feedback").Text="Click or drag True and False outputs.";
         Draw(true);
         FitGraph();
+        if(editing==0 && trigger>=0 && actions.Count==0)
+            Get<TextBlock>("Feedback").Text="Trigger added. Click + on the trigger to choose an action, then enable and save.";
         if(connections.Count>previousLinks) AnimateWire(connections.Last());
     }
     void LoadGraph(Rule r, bool blank) {

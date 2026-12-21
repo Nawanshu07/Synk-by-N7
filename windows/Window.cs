@@ -11,8 +11,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
 [assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.1")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0-beta.1")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.13")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.3.0-beta.13")]
 [assembly: System.Reflection.AssemblyCompany("N7")]
 [assembly: System.Reflection.AssemblyTitle("Synk")]
 [assembly: System.Reflection.AssemblyProduct("Synk")]
@@ -45,14 +45,19 @@ partial class App {
             RedirectStandardOutput=true,RedirectStandardInput=true,RedirectStandardError=true
         };
         foreach(string key in new[]{"NODE_OPTIONS","NODE_PATH","SYNK_TEST_DIR"}) info.EnvironmentVariables.Remove(key);
+#if EDITOR_TESTS
+        info.EnvironmentVariables["SYNK_TEST_DIR"]=Path.GetDirectoryName(store.TemplatePath);
+#else
         if(smoke) info.EnvironmentVariables["SYNK_TEST_DIR"]=profile;
+#endif
         hub=Process.Start(info);
         hub.BeginErrorReadLine();
         var line=hub.StandardOutput.ReadLineAsync();
         Uri uri;
         if(await Task.WhenAny(line,Task.Delay(12000))!=line || !Uri.TryCreate(await line,UriKind.Absolute,out uri)
-            || uri.Scheme!="http" || uri.Host!="127.0.0.1" || (!smoke && uri.Port!=47831) || !uri.Fragment.StartsWith("#pc="))
+            || uri.Scheme!="http" || uri.Host!="127.0.0.1" || (!info.EnvironmentVariables.ContainsKey("SYNK_TEST_DIR") && uri.Port!=47831) || !uri.Fragment.StartsWith("#pc="))
             throw new Exception("Could not start the phone workspace. Check port 47831 and restart Synk.");
+        ReadMobile();
         return uri;
     }
     public static async Task SendPhone(string text,CancellationToken token) {
@@ -108,11 +113,21 @@ partial class App {
             core.NavigationStarting+=(s,e)=>{if(!e.Uri.StartsWith(prefix,StringComparison.Ordinal)) e.Cancel=true;};
             core.NewWindowRequested+=(s,e)=>{
                 e.Handled=true;
-                if(!e.IsUserInitiated || e.Uri!=prefix+"#android-installer") return;
+                if(!e.IsUserInitiated) return;
+                if(e.Uri==prefix+"#internet-setup") {
+                    Process.Start(new ProcessStartInfo("https://tailscale.com/download/windows"){UseShellExecute=true});
+                    return;
+                }
+                if(e.Uri==prefix+"#ssh-setup") {
+                    Process.Start(new ProcessStartInfo("https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse"){UseShellExecute=true});
+                    return;
+                }
+                if(e.Uri!=prefix+"#android-installer") return;
                 string apk=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Android","Synk-Android.apk");
                 if(File.Exists(apk)) Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+apk+"\"");
                 else MessageBox.Show("Use Synk-Android.apk from the release or reinstall Synk.","Synk");
             };
+            core.NavigationCompleted+=(s,e)=>{if(e.IsSuccess) ApplyWebType();};
             core.Navigate(uri.AbsoluteUri+"&panel=devices");
             if(smoke) {
                 for(int i=0;i<40;i++) {

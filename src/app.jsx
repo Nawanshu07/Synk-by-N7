@@ -26,11 +26,30 @@ import {
   PanelBottomClose,
   AlertCircle,
   FileCode2,
+  BatteryCharging,
+  HardDrive,
+  Network,
+  Timer,
+  Cpu,
+  MemoryStick,
+  Wifi,
+  Activity,
+  Clock,
+  User,
+  Calendar,
+  ArrowRight,
+  PlayCircle, Volume1, Volume2, VolumeX, FolderPlus, ScanLine, Settings2, ListRestart,
 } from 'lucide-react'
 import Editor, { Library, Tile, Btn, addNode, connect } from './Editor'
-import { kinds, commands, makeNode, phoneSteps } from './model'
+import { kinds, commands, tools, makeNode, phoneSteps } from './model'
 import '@xyflow/react/dist/style.css'
+import { TerminalEntry, TerminalPage, ServerCheck } from './Terminal'
 import './style.css'
+import './phone.css'
+import { FlowHome, EventForm, PCGraph } from './FlowHome'
+import './home.css'
+import Pairing from './Pairing'
+import './mobile.css'
 const hash = new URLSearchParams(location.hash.slice(1))
 if (location.hash) history.replaceState(null, '', '/')
 const desktop = hash.get('pc') || sessionStorage.getItem('pc')
@@ -92,7 +111,11 @@ const nav = [
   ['inbox', MessagesSquare, 'Inbox'],
   ['help', CircleHelp, 'Help'],
 ]
+const phoneNav = nav.filter(([key]) => key !== 'inbox' && key !== 'help')
 const titles = {
+  event: 'Phone trigger',
+  pcgraph: 'Windows workflow',
+  terminal: 'Terminal',
   ...Object.fromEntries(nav.map(([k, , name]) => [k, name])),
   add: 'Add node',
   edit: 'Node settings',
@@ -104,18 +127,37 @@ const titles = {
   script: 'Approve a script',
   unpair: 'Disconnect phone?',
 }
-function Modal({ title, close, children, sidebar }) {
+function Modal({ title, close, children, sidebar, page, direction }) {
   const ref = useRef()
   useEffect(() => {
+    if (page) {
+      const back = (e) => {
+        if (e.key === 'Escape' && page !== 'terminal') close()
+      }
+      window.addEventListener('keydown', back)
+      return () => window.removeEventListener('keydown', back)
+    }
     const d = ref.current
     d.showModal()
     return () => d.close()
-  }, [])
+  }, [page])
+  if (page)
+    return (
+      <section className={'sheet phone-page page-' + page + ' ' + direction} aria-label={title}>
+        <div className="row apart heading">
+          <h2>{title}</h2>
+          <Btn label="Close" onClick={close}>
+            <X />
+          </Btn>
+        </div>
+        {children}
+      </section>
+    )
   return (
     <dialog
       ref={ref}
       aria-label={title}
-      className={sidebar ? "workflow-sidebar" : undefined}
+      className={sidebar ? 'workflow-sidebar' : undefined}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close()
@@ -178,7 +220,14 @@ function Settings({ f, id, save, close, scripts, open }) {
         <strong>{kinds[k][0]}</strong>
       </div>
       {k === 'start' ? (
-        <p>Press Run on either device to start this workflow. Branches run in connection order.</p>
+        <label>
+          Trigger
+          <select value={value} onChange={e => set(e.target.value)}>
+            <option value="">Manual · Run from the editor</option>
+            <option value="mobile">Shortcut · Show a button in CMD</option>
+          </select>
+          <small>For automatic charging and Wi-Fi events, use Flows → Add trigger on Android.</small>
+        </label>
       ) : (
         <label>
           Run after
@@ -199,12 +248,14 @@ function Settings({ f, id, save, close, scripts, open }) {
         <label>
           CMD command
           <select value={value} onChange={(e) => set(e.target.value)}>
+            {!commands[value] && <option value={value}>Previously saved · {value}</option>}
             {Object.entries(commands).map(([k, label]) => (
               <option key={k} value={k}>
-                {label} · {k}
+                {label}
               </option>
             ))}
           </select>
+          <small>{tools[value]?.[1]}</small>
         </label>
       )}
       {k === 'script' && (
@@ -225,11 +276,16 @@ function Settings({ f, id, save, close, scripts, open }) {
         <>
           <label>
             {k === 'log' ? 'Log entry' : 'Message'}
-            <textarea required maxLength={500} value={value} onChange={(e) => set(e.target.value)} />
+            <textarea
+              required
+              maxLength={500}
+              value={value}
+              onChange={(e) => set(e.target.value)}
+            />
           </label>
           <p>
-            Use <code>{'{{output}}'}</code> for the previous result. Messages stay in the inbox for the
-            last 40 deliveries per device.
+            Use <code>{'{{output}}'}</code> for the previous result. Messages appear on the
+            receiving device.
           </p>
         </>
       )}
@@ -259,20 +315,22 @@ function Settings({ f, id, save, close, scripts, open }) {
             />
           </label>
           <p>
-            Enter one command per line, up to eight lines. Use <code>time</code>, <code>screen</code>,{' '}
-            <code>language</code> or <code>vibrate</code>. Keep the paired phone page open. The next step
-            receives the results.
+            Enter one command per line, up to eight lines. Use <code>time</code>,{' '}
+            <code>screen</code>, <code>language</code> or <code>vibrate</code>. Keep the paired
+            phone page open. The next step receives the results.
           </p>
           {!phoneSteps(value) && <p className="bad">Use the commands listed above.</p>}
         </>
       )}
       {k === 'buzz' && (
-        <p>Keep the phone app open. Vibration needs a supported browser and a prior tap on the page.</p>
+        <p>
+          Keep the phone app open. Vibration needs a supported browser and a prior tap on the page.
+        </p>
       )}
       {k === 'power' && (
         <p>
-          Running this workflow prompts for confirmation. Phone shutdown must first be enabled on this
-          PC.
+          Running this workflow prompts for confirmation. Phone shutdown must first be enabled on
+          this PC.
         </p>
       )}
       <div className="row apart actions">
@@ -354,37 +412,112 @@ function Output({ r }) {
     <p>Run your workflow to see step results here.</p>
   )
 }
-function Devices({ data, call, open, refresh }) {
+function DeviceLink({ data, lost }) {
+  const [host, setHost] = useState('Windows PC')
+  useEffect(() => {
+    api('sshinfo', {})
+      .then((info) => setHost(info.host || 'Windows PC'))
+      .catch(() => {})
+  }, [lost])
+  return (
+    <>
+      <div className={'device-link' + (lost ? ' lost' : '')}>
+        <div className="device-route" aria-hidden="true">
+          <Monitor />
+          <span />
+          <img src="/icon.svg" alt="" />
+          <span />
+          <Smartphone />
+        </div>
+        <strong>{host}</strong>
+        <small>{lost ? 'Reconnecting…' : data.viaRelay ? 'Internet · Encrypted' : data.internet ? 'Internet · Tailscale' : 'Connected to this phone'}</small>
+      </div>
+      <h3>PC access</h3>
+      <div className="access-list">
+        {data.cmd && <div><SquareTerminal />CMD · {data.cmd.id.slice(0,4).toUpperCase()} {data.cmd.id.slice(4,8).toUpperCase()}<small>{data.cmd.approved ? 'Allowed' : 'Off'}</small></div>}
+        <div>
+          <Workflow />
+          Mobile workflows <small>{data.mobileFlows?.length || 0} enabled</small>
+        </div>
+        <div>
+          <FileCode2 />
+          Approved scripts <small>{data.scripts.length}</small>
+        </div>
+        <div>
+          <Power />
+          Shutdown <small>{data.power ? 'Allowed' : 'Off'}</small>
+        </div>
+      </div>
+    </>
+  )
+}
+function CmdAccess({ data, call }) {
+  const { id, approved, active, account } = data.cmd
+  const code = id.slice(0,4).toUpperCase() + ' ' + id.slice(4,8).toUpperCase()
+  return (
+    <section className="cmd-access">
+      <div><SquareTerminal size={18} /><strong>{active ? 'CMD connected' : approved ? 'CMD allowed' : 'Allow CMD access?'}</strong></div>
+      <p>{approved ? 'This phone can run commands as ' + account + ' while Synk is running.' :
+        'Match this code with your phone. Approval lets it run any command as ' + account + ', including changing or deleting files.'}</p>
+      <div>
+        <code>{code}</code>
+        <button className={approved ? 'danger' : 'primary'} disabled={!approved && !data.online}
+          onClick={() => call('cmdaccess', { id, allow: !approved })}>
+          {approved ? 'Revoke CMD' : 'Approve CMD'}
+        </button>
+      </div>
+    </section>
+  )
+}
+function Devices({ data, call, open, refresh, lost }) {
   const qrRef = useRef()
   const [clock, tick] = useState(Date.now())
   const [qr, set] = useState(null),
     [url, setUrl] = useState(data.url || ''),
     [copied, copy] = useState(false),
-    [ip, setIp] = useState(data.addresses?.[0]?.ip || ''),
+    [internet, setInternet] = useState(true),
+    [selectedIp, setIp] = useState(''),
     [loading, setLoading] = useState(false)
+  const adapters = data.addresses?.filter(a => !!a.internet === internet) || []
+  const ip = adapters.find(a => a.ip === selectedIp)?.ip || adapters[0]?.ip || ''
+  async function chooseNetwork(next) {
+    if (loading || internet === next) return
+    if (qr && !await call('cancelinvite')) return
+    set(null)
+    setInternet(next)
+    setIp('')
+  }
 
   useEffect(() => {
     if (!qr) return
+    if (data.paired) { set(null); return }
     tick(Date.now())
     qrRef.current?.scrollIntoView({ block: 'nearest' })
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [qr])
+  }, [qr, data.paired, data.listening])
   const seconds = Math.max(0, Math.ceil(((qr?.until || 0) - clock) / 1000))
   return (
     <>
-      <div className="row item">
-        <Monitor />
-        This PC <small>Online</small>
-      </div>
-      <div className="row item">
-        <Smartphone />
-        Phone<small>{data.paired ? (data.online ? 'Online' : 'Offline') : 'Not paired'}</small>
-      </div>
+      {!data.pc ? (
+        <DeviceLink data={data} lost={lost} />
+      ) : (
+        <>
+          <div className="row item">
+            <Monitor />
+            This PC <small>Online</small>
+          </div>
+          <div className="row item">
+            <Smartphone />
+            Phone<small>{data.paired ? (data.online ? 'Online' : 'Offline') : 'Not paired'}</small>
+          </div>
+        </>
+      )}
       {data.pc ? (
         <>
           {data.paired ? (
             <>
+              {data.cmd ? <CmdAccess data={data} call={call} /> : <ServerCheck api={api} />}
               <label className="row">
                 <input
                   type="checkbox"
@@ -394,12 +527,19 @@ function Devices({ data, call, open, refresh }) {
                 Allow shutdown from phone
               </label>
               <p>
-                Keep this window open to receive requests.{' '}
-                {data.lanIp &&
+                {data.viaRelay ? data.paused ? 'Internet access paused. Your phone is still paired.'
+                  : data.listening ? 'Internet ready · Keep this PC awake and Synk running.'
+                  : 'Reconnecting to the internet relay…'
+                  : data.internet ? 'Legacy Tailscale pairing. To switch, disconnect and scan a new Internet QR.'
+                  : 'Keep Synk running to receive requests. '}
+                {!data.internet && data.lanIp &&
                   'Connected through ' +
                     data.lanIp +
-                    '. If this address changes, disconnect and pair again.'}
+                    '. To use mobile data, disconnect and pair again with Internet selected.'}
               </p>
+              {data.viaRelay && <button className="secondary" style={{marginBottom:12}} onClick={() => call('relaypause', {paused: !data.paused})}>
+                {data.paused ? 'Resume internet access' : 'Pause internet access'}
+              </button>}
               <button className="danger" onClick={() => open({ type: 'unpair' })}>
                 <Unplug />
                 Disconnect phone
@@ -408,41 +548,59 @@ function Devices({ data, call, open, refresh }) {
           ) : (
             <>
               <h3>Connect Android</h3>
-              <p>1. Copy Synk-Android.apk to your phone, install it and open Synk.</p>
-              {window.chrome?.webview && <button className="secondary" onClick={()=>window.open(location.origin+'/#android-installer','_blank','noopener')}><FolderOpen/>Show Android installer</button>}
-              <p>2. Connect both devices to the same Wi-Fi, or select your Tailscale adapter for internet access.</p>
-              <p>3. Show the QR code below and scan it inside Synk on your phone.</p>
-              <select aria-label="Network" value={ip} onChange={(e) => setIp(e.target.value)}>
-                {data.addresses?.map((x) => (
+              <p>Install Synk-Android.apk and scan the QR. Match the code here to approve CMD without a Windows login.</p>
+              {window.chrome?.webview && (
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    window.open(location.origin + '/#android-installer', '_blank', 'noopener')
+                  }
+                >
+                  <FolderOpen />
+                  Show Android installer
+                </button>
+              )}
+              <div className="connection-tabs" role="group" aria-label="Connection">
+                <button disabled={loading} aria-pressed={!internet} onClick={() => chooseNetwork(false)}>Same Wi-Fi</button>
+                <button disabled={loading} aria-pressed={internet} onClick={() => chooseNetwork(true)}>Internet</button>
+              </div>
+              {internet ? <div className="internet-info">
+                <strong>Mobile data or any Wi-Fi</strong>
+                <p>Pair once. Synk encrypts requests and replies between your devices. The Cloudflare relay sleeps while idle. Keep your PC awake and Synk running.</p>
+              </div> : <p>Connect both devices to the same trusted network.</p>}
+              {(internet || ip) && <>
+              {!internet && <select aria-label="Network" value={ip} onChange={(e) => setIp(e.target.value)}>
+                {adapters.map((x) => (
                   <option key={x.ip} value={x.ip}>
                     {x.name} · {x.ip}
                   </option>
                 ))}
-              </select>
+              </select>}
               <button
                 style={{ marginBlock: 12 }}
                 className="primary"
-                disabled={!ip || loading}
+                disabled={(!internet && !ip) || loading}
                 onClick={async () => {
                   setLoading(true)
-                  set(await call('lan', { ip }))
+                  set(await (internet ? call('relay') : call('lan', { ip, internet })))
                   copy(false)
                   setLoading(false)
                 }}
               >
                 {loading ? 'Preparing…' : 'Show Android QR'}
               </button>
-              {!ip && <p>Connect to Wi-Fi and reopen Devices.</p>}
+              </>}
+              {!ip && !internet && <p>Waiting for a local network…</p>}
               <details>
                 <summary>Browser pairing over Tailscale</summary>
                 <p>
-                  Sign in to Tailscale on both devices. On the PC, run this in PowerShell and keep it
-                  open.
+                  Sign in to Tailscale on both devices. On the PC, run this in PowerShell and keep
+                  it open.
                 </p>
                 <pre className="code">tailscale serve --https=8443 http://127.0.0.1:47831</pre>
                 <p>
-                  Complete any HTTPS setup and paste the private address it prints below. Only share this
-                  link with your phone.
+                  Complete any HTTPS setup and paste the private address it prints below. Only share
+                  this link with your phone.
                 </p>
                 <form
                   onSubmit={async (e) => {
@@ -468,14 +626,17 @@ function Devices({ data, call, open, refresh }) {
                 <div className="qr" ref={qrRef}>
                   {seconds === 0 ? (
                     <p role="status">Code expired. Create another code above.</p>
+                  ) : qr.relay && !data.listening ? (
+                    <p role="status">Connecting to the relay… Check your internet connection if this takes more than a minute.</p>
                   ) : (
                     <>
                       <img src={qr.image} alt="One-time pairing code" />
                       <div className="code-clock">
-                        Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+                        Expires in {Math.floor(seconds / 60)}:
+                        {String(seconds % 60).padStart(2, '0')}
                       </div>
                       <p>
-                        {qr.lan
+                        {qr.lan || qr.relay
                           ? 'Scan in the Android app within two minutes.'
                           : 'Scan with your phone camera within two minutes.'}{' '}
                         This grants access to workflows and approved actions.
@@ -503,19 +664,125 @@ function Devices({ data, call, open, refresh }) {
         </>
       ) : (
         <>
-          <p>Connected to the Windows hub. Keep the app open to receive live alerts.</p>
-          {window.Companion && (
-            <button className="secondary" onClick={() => window.Companion.reset()}>
-              Switch PC
+          <p>Leave Synk running on Windows for remote actions and live alerts.</p>
+          <div className="row device-actions">
+            {window.Companion && (
+              <button className="secondary" onClick={() => window.Companion.reset()}>
+                Switch PC
+              </button>
+            )}
+            <button className="danger" onClick={() => open({ type: 'unpair' })}>
+              Disconnect
             </button>
-          )}
-          <button className="danger" onClick={() => open({ type: 'unpair' })}>
-            Disconnect
-          </button>
+          </div>
         </>
       )}
     </>
   )
+}
+function MobileTriggers({ data, call, store, launch, select, saving }) {
+  const [confirm, choose] = useState(null)
+  const [creating, create] = useState(false)
+  const [action, change] = useState('cmd:media')
+  const shortcuts = data.flows.filter(flow => flow.nodes[0]?.value === 'mobile')
+  const [kind, ...parts] = action.split(':')
+  const value = parts.join(':')
+  async function generate(event) {
+    event.preventDefault()
+    const name = event.currentTarget.elements.triggerName.value.trim()
+    if (!name || saving) return
+    const id = crypto.randomUUID()
+    const flow = { id, title:name, nodes:[
+      {...makeNode('start','a',0,0),value:'mobile'},
+      {...makeNode(kind,'b',302,0),value},
+    ], edges:[['a','b']] }
+    if (await store([...data.flows,flow])) {
+      create(false)
+      choose(null)
+    }
+  }
+  const items = data.mobileFlows || []
+  const latest = data.mobileRun
+  return (
+    <>
+      <div className="trigger-heading">
+        <h3>Run from phone</h3>
+        <button className="secondary" aria-expanded={creating} onClick={() => {create(!creating);choose(null)}}>
+          {creating ? <X size={15}/> : <Plus size={15}/>}{creating ? 'Cancel' : 'Add shortcut'}
+        </button>
+      </div>
+      {creating && (
+        <form className="trigger-builder" onSubmit={generate}>
+          <label>Shortcut name<input required pattern=".*\S.*" name="triggerName" maxLength={55} placeholder="Movie night" /></label>
+          <label>When I tap it, run
+            <select value={action} onChange={e=>change(e.target.value)}>
+              <optgroup label="Windows actions">{Object.entries(commands).map(([k,title])=>
+                <option key={k} value={'cmd:'+k}>{title}</option>)}</optgroup>
+              {!!data.scripts.length && <optgroup label="Approved scripts">{data.scripts.map(name=>
+                <option key={name} value={'script:'+name}>{name}</option>)}</optgroup>}
+            </select>
+          </label>
+          <p>{kind==='cmd' ? tools[value][1] : 'Run this PC-approved script.'} Add more steps later with Edit.</p>
+          <button className="primary" disabled={saving}><Check size={16}/>Save shortcut</button>
+        </form>
+      )}
+      {shortcuts.map(flow => (
+        <div className="trigger-shortcut" key={flow.id}>
+          <button disabled={saving} onClick={()=>choose(confirm===flow.id?null:flow.id)}>
+            <Smartphone size={18}/><span>{flow.title}</span><Play size={14}/>
+          </button>
+          <button className="secondary" onClick={()=>select(flow.id)}>Edit</button>
+          {confirm===flow.id && <div className="row">
+            <button className="primary" onClick={()=>launch({flow:flow.id})}>Run {flow.title} on PC</button>
+            <button className="secondary" onClick={()=>choose(null)}>Cancel</button>
+          </div>}
+        </div>
+      ))}
+      {!items.length && !shortcuts.length && !creating && (
+        <p className="empty-mobile">
+          Create a phone button here, or choose <b>New workflow → Mobile trigger</b> in Synk on Windows.
+        </p>
+      )}
+      {items.map((item) => (
+        <div key={item.id}>
+          {data.pc ? (
+            <p>{item.name} · Available to paired phone</p>
+          ) : confirm === item.id ? (
+            <div className="row">
+              <button
+                className="primary"
+                onClick={() => {
+                  choose(null)
+                  call('mobile', { id: item.id })
+                }}
+              >
+                Run {item.name} on PC
+              </button>
+              <button className="secondary" onClick={() => choose(null)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button className="row item" disabled={latest?.running} onClick={() => choose(item.id)}>
+              <Smartphone />
+              {item.name}
+              <Play size={15} />
+            </button>
+          )}
+        </div>
+      ))}
+      {latest && (
+        <p role="status">
+          {latest.name} · {latest.status}
+        </p>
+      )}
+    </>
+  )
+}
+const quickIcons = {
+  media: PlayCircle, quieter: Volume1, louder: Volume2, mute: VolumeX,
+  downloads: FolderOpen, workspace: FolderPlus, large: HardDrive, snip: ScanLine,
+  startup: ListRestart, sound: Settings2, report: BatteryCharging, rebootcheck: Monitor,
 }
 function QuickCommands({ usage, launch }) {
   const [q, set] = useState('')
@@ -523,10 +790,10 @@ function QuickCommands({ usage, launch }) {
     .filter((k) => usage[k])
     .sort((a, b) => usage[b] - usage[a])
     .slice(0, 4)
-  const quick = popular.length ? popular : ['ipconfig', 'disk', 'battery', 'uptime']
+  const quick = [...new Set([...popular,'media','quieter','louder','mute'])].slice(0,4)
   const run = (value) => launch({ action: 'cmd', value })
   const matches = Object.entries(commands).filter(([k, n]) =>
-    (n + ' ' + k).toLowerCase().includes(q.trim().toLowerCase()),
+    (n + ' ' + k + ' ' + tools[k][1]).toLowerCase().includes(q.trim().toLowerCase()),
   )
   return (
     <>
@@ -542,28 +809,46 @@ function QuickCommands({ usage, launch }) {
         <>
           <h3>{popular.length ? 'Most used' : 'Quick commands'}</h3>
           <div className="quickcmd">
-            {quick.map((k) => (
-              <button key={k} onClick={() => run(k)}>
-                <Play size={13} />
-                {commands[k]}
-              </button>
-            ))}
+            {quick.map((k) => {
+              const Symbol = quickIcons[k] || Play
+              return (
+                <button key={k} onClick={() => run(k)}>
+                  <Symbol size={17} />
+                  {commands[k]}
+                </button>
+              )
+            })}
           </div>
           <h3>All commands</h3>
         </>
       )}
       {matches.map(([k, n]) => (
-        <button className="row item" key={k} onClick={() => run(k)}>
-          <SquareTerminal />
-          {n}
-          <small>{k}</small>
+        <button className="cmd-tool" key={k} onClick={() => run(k)}>
+          {React.createElement(quickIcons[k], {size:19})}
+          <span>{n}<small>{tools[k][1]}</small></span>
+          <Play size={14}/>
         </button>
       ))}
       {!matches.length && <p>No matching command.</p>}
     </>
   )
 }
+function PairSuccess() {
+  const [code, setCode] = useState(() => window.Companion?.pairCode?.())
+  if (!code) return null
+  const dismiss = () => setCode(null)
+  return <Modal title="PC connected" close={dismiss}>
+    <div className="paired-ok">
+      <Check size={32} />
+      <p>Workflows are ready. For optional CMD access, match this code in Devices on your PC before choosing <b>Approve CMD</b>.</p>
+      <strong>{code}</strong>
+      <button className="primary" onClick={dismiss}>Done</button>
+    </div>
+  </Modal>
+}
 function App() {
+  const [editing,editGraph]=useState(false)
+  const [eventLabel,setEventLabel]=useState('')
   const [data, setData] = useState(),
     [error, err] = useState(''),
     [lost, lose] = useState(false),
@@ -572,7 +857,7 @@ function App() {
     ),
     [id, pick] = useState(localStorage.getItem('flow') || 'home'),
     [library, toggle] = useState(true),
-    [small, size] = useState(innerWidth <= 760),
+    [small, size] = useState(!!window.Companion || innerWidth <= 760),
     [saving, busy] = useState(false),
     [drawer, expand] = useState(false),
     [undo, setUndo] = useState([]),
@@ -588,6 +873,15 @@ function App() {
     handled = useRef(null)
   const f = data?.flows.find((x) => x.id === id) || data?.flows[0],
     m = modal?.type
+  const phoneUI = small || !!window.Companion
+  const home = phoneUI && !editing
+  const tabIndex = (key) =>
+    Math.max(
+      0,
+      phoneNav.findIndex(([id]) => id === (key === 'terminal' ? 'cmd' : key)),
+    )
+  const tab = tabIndex(m)
+  const isPage = phoneUI && (m === 'terminal' || phoneNav.some(([k]) => k === m))
   function message(t) {
     notify(t)
     clearTimeout(timer.current)
@@ -595,14 +889,24 @@ function App() {
   }
   const show = (v) => {
     err('')
-    open(v ? { rev: data?.rev, ...v } : null)
+    open(
+      v
+        ? {
+            rev: data?.rev,
+            direction: tabIndex(v.type) < tab || m === 'terminal' ? 'backward' : 'forward',
+            ...v,
+          }
+        : null,
+    )
   }
-  const close = () => show(null)
+  const close = () => show(m === 'terminal' ? { type: 'cmd' } : null)
   const reset = () => {
     setUndo([])
     setRedo([])
   }
-  const select = (id) => {
+  const select = (id, source='') => {
+    editGraph(true)
+    setEventLabel(source)
     pick(id)
     localStorage.setItem('flow', id)
     close()
@@ -656,11 +960,13 @@ function App() {
     try {
       const d = await api('state', { stamp: latest.current?.stamp })
       if (!lock.current && version.current === v) accept(d)
+      return true
     } catch (e) {
       if (e.status === 401) {
         localStorage.removeItem('phone')
         revoke(true)
       } else lose(true)
+      return false
     }
   }
   useEffect(() => {
@@ -677,21 +983,36 @@ function App() {
         }
       }
       if (active) {
-        refresh()
+        let failures = 0
         const poll = async () => {
-          await refresh()
+          if (!active || (window.Companion && document.hidden)) return
+          const cycle = generation
+          const ok = await refresh()
+          if (cycle !== generation) return
+          failures = ok === false && window.Companion ? Math.min(4, failures + 1) : 0
           if (active)
-            interval = setTimeout(poll, latest.current?.runs[0]?.status === 'Running' ? 360 : 1300)
+            interval = setTimeout(poll, failures ? 1300 * 2 ** failures :
+              latest.current?.runs[0]?.status === 'Running' ? 360 : 1300)
         }
-        interval = setTimeout(poll, 1300)
+        poll()
+        resumePoll = poll
       }
     }
+    let resumePoll, generation = 0
     start()
-    const resize = () => size(innerWidth <= 760)
+    const resume = () => {
+      if (!window.Companion) return
+      generation++
+      clearTimeout(interval)
+      if (!document.hidden) resumePoll?.()
+    }
+    document.addEventListener('visibilitychange',resume)
+    const resize = () => size(!!window.Companion || innerWidth <= 760)
     addEventListener('resize', resize)
     return () => {
       active = false
       clearTimeout(interval)
+      document.removeEventListener('visibilitychange',resume)
       removeEventListener('resize', resize)
     }
   }, [])
@@ -746,7 +1067,7 @@ function App() {
     if (pending || saving) return
     if (
       !confirmed &&
-      ((input.flow && f.nodes.some((x) => x.kind === 'power')) || input.action === 'power')
+      ((input.flow && data.flows.find(flow=>flow.id===input.flow)?.nodes.some((x) => x.kind === 'power')) || input.action === 'power')
     )
       return show({ type: 'power', input, rev: data.rev })
     wait(true)
@@ -754,7 +1075,8 @@ function App() {
     wait(false)
     if (r) {
       close()
-      expand(true)
+      if(home && (input.action||m==='cmd')) show({type:'history',latest:true})
+      else expand(true)
     }
   }
   useEffect(() => {
@@ -790,12 +1112,12 @@ function App() {
         <p>
           {error ||
             (lost
-              ? 'Keep the PC app and private connection running. Retrying…'
+              ? 'Keep Synk running on the PC. Check that internet access is active in Devices. Retrying…'
               : revoked || !token
                 ? 'Open Devices on your PC and scan a fresh QR code.'
                 : 'Opening your workspace')}
         </p>
-        {window.Companion && (
+        {window.Companion && (lost || revoked || error || !token) && (
           <button className="primary" onClick={() => window.Companion.reset()}>
             Pair again
           </button>
@@ -806,6 +1128,7 @@ function App() {
     running = r?.status === 'Running'
   const props = {
     flow: f,
+    eventLabel,
     update,
     open: show,
     small,
@@ -830,8 +1153,15 @@ function App() {
     <Btn
       key={key}
       label={name}
-      cls={m === key || (key === 'flows' && !m) ? 'active' : ''}
-      onClick={() => show({ type: key })}
+      cls={
+        m === key || (key === 'cmd' && m === 'terminal') || (key === 'flows' && !m) ? 'active' : ''
+      }
+      aria-current={phoneUI && tabIndex(key) === tab ? 'page' : undefined}
+      onClick={() => {
+        if (phoneUI && key === 'flows') {editGraph(false);expand(false);show(null)}
+        else if (phoneUI && m === key) close()
+        else show({ type: key })
+      }}
     >
       <Icon />
       <span>
@@ -848,11 +1178,17 @@ function App() {
     </Btn>
   )
   return (
-    <main className="workspace">
-      {small && <nav>{nav.map(navButton)}</nav>}
-      <div className="studio">
+    <main className={'workspace' + (phoneUI ? ' handset' : '') + (isPage || home ? ' showing-page' : '')}>
+      {phoneUI && (
+        <nav aria-label="Workspace" style={{ '--slot': tab }}>
+          {phoneNav.map(navButton)}
+        </nav>
+      )}
+      {home && !isPage && <FlowHome editingEvent={m==='event'} {...{data,select,show,launch,call,lost}} disabled={lost||pending||saving}/>}
+      {window.Companion && <PairSuccess/>}
+      <div className="studio" inert={isPage || home}>
         <header className="row">
-          {(small || !library) && <img className="synk-icon" src="/icon.svg" alt="Synk" />}
+          {phoneUI ? <button className="back-flows" aria-label="Back to flows" onClick={()=>{editGraph(false);expand(false)}}><ArrowRight size={18}/></button> : !library && <img className="synk-icon" src="/icon.svg" alt="Synk" />}
           <button className="name" onClick={() => show({ type: 'flows' })}>
             <strong>{f.title}</strong>
             <ChevronDown size={15} />
@@ -865,7 +1201,7 @@ function App() {
             <Pencil size={15} />
           </Btn>
           <div className="spacer" />
-          {!small && <nav>{nav.map(navButton)}</nav>}
+          {!phoneUI && <nav>{nav.map(navButton)}</nav>}
           {small && saveStatus}
           <button
             className="primary run"
@@ -897,7 +1233,17 @@ function App() {
         </footer>
       </div>
       {m && (
-        <Modal key={m} title={titles[m]} close={close} sidebar={m === 'flows'}>
+        <Modal
+          key={m}
+          title={titles[m]}
+          close={close}
+          sidebar={m === 'flows'}
+          page={isPage ? m : null}
+          direction={modal.direction}
+        >
+          {m === 'event' && <EventForm data={data} rule={modal.rule} done={close}/>}
+          {m === 'pcgraph' && <PCGraph data={data} modal={modal}/>}
+          {m === 'terminal' && <TerminalPage key={data.cmd?.id} cmd={data.cmd} api={api} lost={lost} close={close} />}
           {m === 'flows' && (
             <>
               <button className="new-workflow" onClick={() => show({ type: 'create' })}>
@@ -905,7 +1251,7 @@ function App() {
                 New workflow
                 {!small && <small aria-hidden="true">Ctrl+N</small>}
               </button>
-              <h2>My workflows</h2>
+              {!phoneUI && <h2>My workflows</h2>}
               <div className="list">
                 {data.flows.map((x) => (
                   <button
@@ -968,7 +1314,9 @@ function App() {
                   placeholder="Untitled workflow"
                 />
               </label>
-              <button className="primary">{m === 'rename' ? 'Save name' : 'Create workflow'}</button>
+              <button className="primary">
+                {m === 'rename' ? 'Save name' : 'Create workflow'}
+              </button>
             </form>
           )}
           {m === 'remove' && (
@@ -988,7 +1336,8 @@ function App() {
           )}
           {m === 'edit' && data.rev !== modal.rev && (
             <p className="bad">
-              The workspace changed on another device. Reopen the node to review its latest settings.
+              The workspace changed on another device. Reopen the node to review its latest
+              settings.
             </p>
           )}
           {m === 'edit' && data.rev === modal.rev && (
@@ -1004,8 +1353,8 @@ function App() {
           {m === 'edge' && (
             <>
               <p>
-                Disconnect these nodes? Reconnect by dragging between ports or choosing “Run after” in
-                node settings.
+                Disconnect these nodes? Reconnect by dragging between ports or choosing “Run after”
+                in node settings.
               </p>
               <button
                 className="secondary"
@@ -1026,14 +1375,17 @@ function App() {
               }}
             />
           )}
-          {m === 'devices' && <Devices {...{ data, call, open: show, refresh }} />}
+          {m === 'devices' && <Devices {...{ data, call, open: show, refresh, lost }} />}
           {m === 'unpair' && (
             <>
-              <p>This removes phone access and disables remote shutdown. Pair again with a new code.</p>
+              <p>
+                This removes phone access and disables remote shutdown. Pair again with a new code.
+              </p>
               <button
                 className="danger"
                 onClick={async () => {
                   if (await call('unpair')) {
+                    if(window.Companion){window.Companion.reset();return}
                     close()
                     refresh()
                   }
@@ -1045,11 +1397,23 @@ function App() {
           )}
           {m === 'history' && (
             <>
-              {!data.runs.length && <p>No runs yet. Run your first workflow from the editor.</p>}
+              {!data.runs.length &&
+                (phoneUI ? (
+                  <div className="first-run">
+                    <History size={32} />
+                    <h3>No runs yet</h3>
+                    <p>Run a workflow or a quick command to see its output and status here.</p>
+                    <button className="secondary" onClick={close}>
+                      Go to editor <ArrowRight size={16} />
+                    </button>
+                  </div>
+                ) : (
+                  <p>No runs yet. Run your first workflow from the editor.</p>
+                ))}
               {data.runs.map((x) => (
-                <details key={x.id}>
+                  <details key={x.id} open={modal.runId===x.id || (modal.latest&&x===data.runs[0])?true:undefined}>
                   <summary>
-                    {x.title} · {x.status}
+                      {x.title} · <span className={x.status}>{x.status}</span>
                     <small>{now(x.time)}</small>
                   </summary>
                   <Output r={x} />
@@ -1057,7 +1421,7 @@ function App() {
               ))}
             </>
           )}
-          {m === 'inbox' && (
+          {!phoneUI && m === 'inbox' && (
             <>
               {!data.messages.length && <p>Messages sent to this device will appear here.</p>}
               {data.messages.map((x) => (
@@ -1072,12 +1436,20 @@ function App() {
           )}
           {m === 'cmd' && (
             <>
-              <p>Run a command on the Windows hub. Results appear in Run output.</p>
+              {phoneUI && !data.pc ? (
+                <TerminalEntry cmd={data.cmd} open={() => show({ type: 'terminal' })} />
+              ) : (
+                <p>Run a command on the Windows hub. Results appear in Run output.</p>
+              )}
+              <MobileTriggers {...{data,call,store,launch,select,saving}} />
               <QuickCommands usage={data.usage} launch={launch} />
               <h3>Approved scripts</h3>
               {data.scripts.map((name) => (
                 <div className="row" key={name}>
-                  <button className="row item" onClick={() => launch({ action: 'script', value: name })}>
+                  <button
+                    className="row item"
+                    onClick={() => launch({ action: 'script', value: name })}
+                  >
                     <FileCode2 />
                     {name}
                     <Play />
@@ -1122,8 +1494,9 @@ function App() {
               }}
             >
               <p>
-                Anyone paired can run this file as your Windows user and read its output. Only approve
-                trusted, non-interactive scripts without secrets. Changes require reapproval.
+                Anyone paired can run this file as your Windows user and read its output. Only
+                approve trusted, non-interactive scripts without secrets. Changes require
+                reapproval.
               </p>
               <label>
                 Name
@@ -1139,32 +1512,32 @@ function App() {
           {m === 'power' && (
             <>
               <p>
-                Save your work first. This will request a Windows shutdown after a 60-second countdown.
-                Open Commands to cancel during the countdown.
+                Save your work first. This will request a Windows shutdown after a 60-second
+                countdown. Open Commands to cancel during the countdown.
               </p>
               <button className="danger" onClick={() => launch(modal.input, true)}>
                 Confirm shutdown
               </button>
             </>
           )}
-          {m === 'help' && (
+          {!phoneUI && m === 'help' && (
             <>
               <img className="wordmark" src="/synk.svg" alt="Synk" />
               <h3>Build a workflow</h3>
               <p>
-                Start with the manual trigger. Tap the plus beside a card to append a step. Tap any card
-                to change its settings or choose a different parent. On a PC, you can also drag nodes and
-                connect their ports.
+                Start with the manual trigger. Tap the plus beside a card to append a step. Tap any
+                card to change its settings or choose a different parent. On a PC, you can also drag
+                nodes and connect their ports.
               </p>
               <p>
-                Use Arrange to tidy the desktop layout. On phones, steps appear in execution order. The
-                editor saves to your PC automatically.
+                Use Arrange to tidy the desktop layout. On phones, steps appear in execution order.
+                The editor saves to your PC automatically.
               </p>
               <h3>Run from either device</h3>
               <p>
-                Pair your phone in Devices. The PC app must stay open. Phone scripts use four built-in
-                browser commands and need the phone page open. Messages queue in the inbox while your
-                phone is away. Scripts and shutdown need PC approval.
+                Pair your phone in Devices. The PC app must stay open. Phone scripts use four
+                built-in browser commands and need the phone page open. Keep Synk open for live
+                messages. Scripts and shutdown need PC approval.
               </p>
               <p>Ctrl + Enter runs the workflow. Ctrl + Z undoes the last edit.</p>
             </>
@@ -1176,7 +1549,7 @@ function App() {
           )}
         </Modal>
       )}
-      {toast && !modal && (
+      {toast && (!modal || (isPage && m !== 'terminal')) && (
         <div role="status" className="toast" onClick={() => notify('')}>
           {toast}
         </div>
@@ -1184,4 +1557,4 @@ function App() {
     </main>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(window.Pairing ? <Pairing/> : <App />)

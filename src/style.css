@@ -241,7 +241,7 @@ strong {
   color: #ffaaa3 !important;
 }
 .shelf {
-  width: 218px;
+  width: min(var(--synk-sidebar, 218px), 34vw);
   background: var(--sidebar);
   border-right: 1px solid #121214;
   overflow-y: auto;

@@ -7,8 +7,9 @@ using System.Windows.Threading;
 partial class App {
     EventSpec currentSpec=new EventSpec(), draftSpec=new EventSpec();
     readonly DispatcherTimer timeout=new DispatcherTimer { Interval=TimeSpan.FromSeconds(30) };
-    static int TriggerIcon(int kind) { return kind>=5 ? kind+3 : kind; }
+    static int TriggerIcon(int kind) { return kind==7 ? 18 : kind>=5 ? kind+3 : kind; }
     string DescribeEvent() {
+        if(trigger==7) return "Paired phone";
         if(trigger==6) return currentSpec.Shortcut;
         if(trigger!=5) return "When detected";
         return new[]{"Connect","Disconnect","Either"}[currentSpec.Edge]+" · "+

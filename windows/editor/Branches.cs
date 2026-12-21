@@ -19,6 +19,7 @@ partial class App {
             case 4: return r.Event.Priority?"Priority sign-in":"After login";
             case 5: return new[]{"Connect","Disconnect","Either"}[r.Event.Edge]+" · "+(r.Event.Match==0?"Any USB":EventSpec.DeviceLabel(r.Event.Device));
             case 6: return r.Event.Shortcut;
+            case 7: return "Paired phone";
             default:return "When detected";
         }
     }

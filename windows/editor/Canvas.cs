@@ -102,6 +102,7 @@ partial class App {
             Child=glyph,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center});
         var labels=new StackPanel {Margin=new Thickness(46,0,branch?39:0,0),VerticalAlignment=VerticalAlignment.Center};
         var caption=Label(title,14,"#F5F5F8");
+        caption.SetResourceReference(TextBlock.FontSizeProperty,"NodeSize");
         caption.FontWeight=FontWeights.SemiBold;
         labels.Children.Add(caption);
         string summary=detail;
@@ -117,8 +118,9 @@ partial class App {
                 body.Children.Add(output);
             }
         }
-        var sub=Label(summary.Replace("\r"," ").Replace("\n"," "),12,"#B8BBC7");
-        sub.Margin=new Thickness(0,5,0,0);
+        var sub=Label(summary.Replace("\r"," ").Replace("\n"," "),12,"#C2C3CD");
+        sub.SetResourceReference(TextBlock.FontSizeProperty,"DetailSize");
+        sub.Margin=new Thickness(0,4,0,0);
         labels.Children.Add(sub);
         body.Children.Add(labels);
         var button=new Button {Padding=new Thickness(0),Content=face,Cursor=Cursors.Hand,

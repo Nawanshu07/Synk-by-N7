@@ -9,7 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 partial class App {
-    enum PromptKind { Warning, Information, Delete, Replace }
+    enum PromptKind { Warning, Information, Delete, Replace, Allow }
 
     static BitmapImage LoadLogo() {
         var logo=new BitmapImage();
@@ -43,7 +43,7 @@ partial class App {
         Window dialog;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Prompt.xaml"))
             dialog=(Window)XamlReader.Load(stream);
-        bool confirm=kind==PromptKind.Delete || kind==PromptKind.Replace;
+        bool confirm=kind==PromptKind.Delete || kind==PromptKind.Replace || kind==PromptKind.Allow;
         bool owned=owner!=null && owner.IsVisible;
         if(owned) {
             dialog.Owner=owner;
@@ -70,7 +70,7 @@ partial class App {
             symbol.StrokeThickness=1.45;
             symbol.Data=Geometry.Parse("M1,3.5 H13 M5,3 V1.3 H9 V3 M3,4 L3.7,12.6 H10.3 L11,4 M5.7,6 V10 M8.3,6 V10");
         } else if(kind==PromptKind.Information) badge.Visibility=Visibility.Collapsed;
-        accept.Content=confirm?(kind==PromptKind.Delete?"Delete":"Replace"):"OK";
+        accept.Content=kind==PromptKind.Allow?"Allow and save":confirm?(kind==PromptKind.Delete?"Delete":"Replace"):"OK";
         if(!confirm) {
             cancel.Visibility=Visibility.Collapsed;
             cancel.IsDefault=cancel.IsCancel=false;

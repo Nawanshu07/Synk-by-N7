@@ -32,7 +32,7 @@ class Tests {
     static System.Windows.Shapes.Path[] WireEffects(Canvas world) {
         return world.Children.OfType<System.Windows.Shapes.Path>().Where(p=>Canvas.GetZIndex(p)==1).ToArray();
     }
-    static void Capture(Window w, string name) {
+    static void Capture(FrameworkElement w, string name) {
         w.UpdateLayout();
         if (Environment.GetEnvironmentVariable("TRIGGER_PREVIEW") == "1") {
             var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth,(int)w.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
@@ -156,6 +156,13 @@ class Tests {
             Check(first.Id=="Microsoft.WindowsCalculator_8wekyb3d8bbwe!App","Calculator app ID");
             await Steps.Execute(calculator,signal,msg=>{},none);
         }
+        click("New");
+        var firstTrigger=(ComboBox)w.FindName("FirstTrigger");
+        Check(firstTrigger.Items.Count==9,"all trigger choices available at creation");
+        firstTrigger.SelectedIndex=1;
+        click("ConfirmName");
+        Check(((ComboBox)w.FindName("When")).SelectedIndex==7,"new workflow opens mobile trigger configuration");
+        click("Apply");
         click("New");click("ConfirmName");click("Command");
         box("Target").Text="echo Synk";
         await System.Threading.Tasks.Task.Delay(200);
@@ -621,6 +628,39 @@ class Tests {
                         var face = new System.Windows.Media.Typeface(w.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
                         Check(face.TryGetGlyphTypeface(out glyph) && glyph.FontUri.ToString().Contains("assets/fonts/"), "embedded Inter font");
                         Capture(w,"preview");
+                        var sidebar=(ColumnDefinition)w.FindName("SidebarColumn");
+                        var grip=(GridSplitter)w.FindName("SidebarGrip");
+                        var typePopup=(System.Windows.Controls.Primitives.Popup)w.FindName("FontPopup");
+                        Check(sidebar.ActualWidth==246 && grip.IsVisible,"resizable sidebar with default width");
+                        grip.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0,0));
+                        grip.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(114,0));
+                        grip.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(114,0,false));
+                        w.UpdateLayout();
+                        Check(sidebar.ActualWidth==360,"dragging the grip resizes the sidebar");
+                        click("Typography");
+                        Check(typePopup.IsOpen,"font picker opens");
+                        ((Button)((StackPanel)w.FindName("FontChoices")).Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        ((Button)((System.Windows.Controls.Primitives.UniformGrid)w.FindName("SizeChoices")).Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Check(w.FontFamily.Source=="Segoe UI" && w.FontSize==15,"font and text size switch");
+                        var prefs=File.ReadAllText(Path.Combine(dir,"appearance.json"));
+                        Check(prefs.Contains("360") && prefs.Contains("Segoe UI"),"appearance saved to profile");
+                        var preferencesField=typeof(App).GetField("appearance",flags);
+                        preferencesField.SetValue(app,new App.Appearance());
+                        typeof(App).GetMethod("LoadAppearance",flags).Invoke(app,null);
+                        var restored=(App.Appearance)preferencesField.GetValue(app);
+                        Check(restored.Size==2 && restored.Family=="Segoe UI" && restored.Width==360,"reload saved typography and width");
+                        Capture(w,"wide-sidebar");
+                        Capture((FrameworkElement)typePopup.Child,"type-picker");
+                        w.Width=w.MinWidth;w.UpdateLayout();
+                        Capture(w,"narrow-sidebar");
+                        Check(sidebar.ActualWidth<=w.MinWidth-510,"protect canvas width");
+                        w.Width=1060;w.UpdateLayout();
+                        Check(sidebar.ActualWidth==360,"restore preferred width");
+                        click("ResetType");
+                        typePopup.IsOpen=false;
+                        typeof(App).GetMethod("ResetWidth",flags).Invoke(app,null);
+                        w.UpdateLayout();
+                        Check(w.FontFamily.Source.Contains("Inter") && sidebar.ActualWidth==246,"restore default appearance");
                         Action<int> node = n => {
                             var nodes=(System.Collections.Generic.List<FrameworkElement>)typeof(App).GetField("nodes",flags).GetValue(app);
                             var b=(Button)nodes[n];
@@ -629,7 +669,7 @@ class Tests {
                         Action<int> pick=n=>((Button)((StackPanel)w.FindName("Picker")).Children[n]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         node(0);
                         var picker=(StackPanel)w.FindName("Picker");
-                        Check(picker.Children.Count==3,"three trigger categories");
+                        Check(picker.Children.Count==4,"four trigger categories including mobile");
                         ((Border)w.FindName("Flyout")).BeginAnimation(UIElement.OpacityProperty,null);
                         Capture(w,"picker");
                         pick(1);
@@ -806,6 +846,7 @@ class Tests {
                         await CheckActions(w,app,dir,click);
                         await CheckGraph(w,app,dir,click);
                         CheckPrompts(w,app,store,click);
+                        await app.CheckMobileBridge(dir);
                         result = 0;
                         break;
                 }

@@ -5,6 +5,8 @@ const http = require('node:http'),
   crypto = require('node:crypto')
 const { execFile } = require('node:child_process')
 const QR = require('qrcode')
+const relayClient = require('./relay-client.cjs')
+const { pcTerminal, deviceKey } = require('./pc-terminal.cjs')
 const { starter, kinds, commands, phoneSteps } = require('./model')
 const secret = () => crypto.randomBytes(32).toString('base64url')
 const digest = (s) => crypto.createHash('sha256').update(s).digest('hex')
@@ -14,7 +16,7 @@ const assert = (ok, msg = 'Invalid request', status = 400) => {
 const id = (s) =>
   typeof s === 'string' && /^[a-z0-9-]{1,48}$/i.test(s) && !Object.hasOwn(Object.prototype, s)
 const valid = (s, n) => typeof s === 'string' && s.length <= n
-function validFlows(flows) {
+function validFlows(flows, previous = []) {
   assert(Array.isArray(flows) && flows.length && flows.length <= 30, 'Keep between 1 and 30 workflows.')
   const ids = new Set()
   for (const f of flows) {
@@ -39,7 +41,10 @@ function validFlows(flows) {
       nodes.add(n.id)
       assert([n.x, n.y].every((x) => Number.isFinite(x) && Math.abs(x) < 100000) && valid(n.value, 500))
       if (n.kind === 'browser') assert(phoneSteps(n.value), 'Invalid phone script.')
-      if (n.kind === 'cmd') assert(Object.hasOwn(commands, n.value))
+      if (n.kind === 'cmd') assert(Object.hasOwn(commands,n.value) ||
+        previous.find(old => old.id===f.id)?.nodes.some(old => old.id===n.id && old.kind==='cmd' && old.value===n.value),
+        'Choose a current Windows action.')
+      if (n.kind === 'start') assert(n.value === '' || n.value === 'mobile')
       if (n.kind === 'wait') assert(Number.isInteger(+n.value) && +n.value >= 1 && +n.value <= 60)
     }
     for (const edge of f.edges) {
@@ -66,7 +71,23 @@ function validFlows(flows) {
   }))
 }
 const win = path.join(process.env.SystemRoot, 'System32')
+// Fixed Windows actions. Phone requests supply only a catalog ID.
+const mediaKey = code =>
+  "Add-Type -Namespace Synk -Name Audio -MemberDefinition '[System.Runtime.InteropServices.DllImport(\"user32.dll\")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'; " +
+  '[Synk.Audio]::keybd_event('+code+',0,0,[UIntPtr]::Zero); [Synk.Audio]::keybd_event('+code+',0,2,[UIntPtr]::Zero); "Media key sent"'
+const documents = "$docs=[Environment]::GetFolderPath('MyDocuments'); "
+const downloads = "$folder=(New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; "
 const metrics = {
+  media: mediaKey(179), quieter: mediaKey(174), louder: mediaKey(175), mute: mediaKey(173),
+  downloads: downloads + "Invoke-Item -LiteralPath $folder; 'Opened Downloads on the PC'",
+  workspace: documents + "$dir=Join-Path $docs (Get-Date -Format yyyy-MM-dd); [IO.Directory]::CreateDirectory($dir) | Out-Null; Invoke-Item -LiteralPath $dir; $dir",
+  large: downloads + "$files=Get-ChildItem -LiteralPath $folder -File | Sort-Object Length -Descending | Select-Object -First 5; if(!$files){'Downloads is empty'}; $files | ForEach-Object {'{0:N1} MB  {1}' -f ($_.Length/1MB),$_.Name}",
+  snip: "Start-Process 'ms-screenclip:'; 'Select an area on your PC'",
+  startup: "Start-Process 'ms-settings:startupapps'; 'Opened Startup Apps on the PC'",
+  sound: "Start-Process 'ms-settings:sound'; 'Choose the audio device on your PC'",
+  report: documents + "$file=Join-Path $docs ('Battery-'+(Get-Date -Format yyyyMMdd-HHmmss-fff)+'.html'); & powercfg.exe /batteryreport /output $file; if($LASTEXITCODE){throw 'Battery report unavailable'}",
+  rebootcheck: "if((Test-Path 'HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/WindowsUpdate/Auto Update/RebootRequired') -or (Test-Path 'HKLM:/SOFTWARE/Microsoft/Windows/CurrentVersion/Component Based Servicing/RebootPending')){'Windows Update: restart pending'}else{'Windows Update: no pending restart flag'}",
+  // Compatibility for previously saved workflow nodes only.
   disk: "Get-PSDrive -PSProvider FileSystem | Select-Object Name,@{Name='Free GB';Expression={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize",
   battery:
     "$b=Get-CimInstance Win32_Battery; if($b){$b.EstimatedChargeRemaining.ToString()+'%'}else{'No battery detected'}",
@@ -120,6 +141,7 @@ function createHub(
   web,
   port = 47831,
   requestShutdown = () => execute('shutdown.exe', ['/s', '/t', '0']),
+  dispatch = () => {},
 ) {
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, 'workspace.json')
@@ -144,7 +166,11 @@ function createHub(
     shutdown = 0,
     timer,
     author
-  let lan, expiry
+  let lan, relay, expiry, binding = false, closed = false
+  function startRelay(pair) {
+    relay = relayClient.connect(pair, action, () => change++)
+  }
+  const terminal = pcTerminal(db, () => change++)
   const addresses = () =>
     Object.entries(require('node:os').networkInterfaces())
       .flatMap(([name, list]) =>
@@ -157,10 +183,15 @@ function createHub(
                 x.address,
               ),
           )
-          .map((x) => ({ name, ip: x.address })),
+          .map((x) => ({ name, ip: x.address,
+            internet: /tailscale/i.test(name) && /^100\./.test(x.address) })),
       )
       .sort((a, b) => Number(/wi-?fi/i.test(b.name)) - Number(/wi-?fi/i.test(a.name)))
   function stopLan() {
+    change++
+    relay?.stop()
+    relay = null
+    terminal.stop()
     clearTimeout(expiry)
     if (lan) {
       lan.close()
@@ -169,6 +200,11 @@ function createHub(
     }
   }
   async function startLan(ip) {
+    assert(!binding && !closed, 'Connection is starting. Try again shortly.')
+    binding = true
+    try { return await bindLan(ip) } finally { binding = false }
+  }
+  async function bindLan(ip) {
     stopLan()
     const file = path.join(dir, 'phone-tls.json')
     let keys = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
@@ -187,8 +223,23 @@ function createHub(
       listener.once('error', fail)
       listener.listen(47832, ip, ok)
     })
+    if (closed || !addresses().some(x => x.ip === ip)) {
+      listener.close()
+      throw Error('Network changed')
+    }
+    listener.on('error', () => { if (lan === listener) stopLan() })
     lan = listener
+    change++
     return digest(new crypto.X509Certificate(keys.cert).raw)
+  }
+  let mobileFlows = [], mobileRun = null, lastStart = 0
+  function desktopUpdate(packet) {
+    if (Array.isArray(packet.available)) mobileFlows = packet.available
+    else if (mobileRun && packet.request === mobileRun.request) {
+      mobileRun.status = packet.status
+      mobileRun.running = false
+    } else return
+    change++
   }
   const stamp = () => session + '-' + change + '-' + (Date.now() - seen < 5500)
   const state = (pc) => ({
@@ -199,16 +250,25 @@ function createHub(
     rev: db.rev,
     author,
     flows: db.flows,
+    eventKeys: Object.fromEntries(db.flows.map(f => [f.id,digest(JSON.stringify([
+      f.id, f.nodes.map(n=>[n.id,n.kind,n.value,n.kind==='script'?db.scripts.find(s=>s.name===n.value)?.hash:null]), f.edges
+    ]))])),
+    mobileFlows, mobileRun,
     runs: db.runs,
     messages: pc ? db.pc : db.phone,
     pc,
     paired: !!db.pair,
+    cmd: terminal.status(pc),
     online: !!db.pair && Date.now() - seen < 5500,
     power: db.power,
     scripts: db.scripts.map((s) => s.name),
     shutdown,
     usage: db.usage || {},
     lanIp: pc ? db.lanIp : undefined,
+    internet: !!db.internet,
+    viaRelay: !!db.relay,
+    paused: pc && !!db.relay?.paused,
+    listening: pc && (!!lan?.listening || !!relay?.ready),
     addresses: pc ? addresses() : undefined,
     url: pc ? db.url : undefined,
   })
@@ -235,12 +295,13 @@ function createHub(
           detail = 'Started on ' + r.by
           break
         case 'cmd':
+          assert(Object.hasOwn(metrics,n.value) || Object.hasOwn(presets,n.value), 'Choose a Windows action.')
           result = detail = Object.hasOwn(metrics, n.value)
             ? await execute('WindowsPowerShell/v1.0/powershell.exe', [
                 '-NoProfile',
                 '-NonInteractive',
                 '-Command',
-                metrics[n.value],
+                "$ErrorActionPreference='Stop'; " + metrics[n.value],
               ])
             : await execute('cmd.exe', ['/d', '/c', presets[n.value]])
           db.usage ??= {}
@@ -294,7 +355,7 @@ function createHub(
             break
           }
           send('phone', n.kind === 'buzz' ? 'Vibration requested' : output, n.kind === 'buzz', r)
-          detail = Date.now() - seen < 5500 ? 'Sent to phone inbox' : 'Queued in phone inbox'
+            detail = Date.now() - seen < 5500 ? 'Sent to phone' : 'Phone offline'
           break
         case 'log':
           detail = output || 'Empty entry'
@@ -392,10 +453,11 @@ function createHub(
     save()
     run(flow, r, pc, p.confirmed).catch((e) => console.error(e.message))
   }
-  async function action(name, p, auth, local) {
+  async function action(name, p, auth, local, android, remote = false) {
     if (name === 'pair') {
       assert(
         invite &&
+          !!invite.relay === remote &&
           Date.now() < invite.until &&
           typeof p.code === 'string' &&
           invite.code === p.code &&
@@ -404,7 +466,11 @@ function createHub(
         401,
       )
       const token = secret()
+      db.cmdKey = android && (invite.ip || remote) && p.cmdKey ? deviceKey(p.cmdKey) : null
+      db.relay = invite.relay
+      db.cmdGrant = null
       db.lanIp = invite.ip
+      db.internet = !!invite.internet
       invite = null
       clearTimeout(expiry)
       db.pair = digest(token)
@@ -412,11 +478,45 @@ function createHub(
       seen = Date.now()
       db.phone = []
       save()
-      return { token }
+      return { token, cmd: !!db.cmdKey }
     }
     const pc = local && auth === pcKey
-    assert(pc || (db.pair && digest(auth) === db.pair), 'Pair this device first.', 401)
+    assert(pc || (db.pair && !!db.relay === remote && !db.relay?.paused && digest(auth) === db.pair), 'Pair this device first.', 401)
     if (!pc) seen = Date.now()
+    if (name === 'cmdaccess') {
+      assert(pc, 'Only this PC can approve CMD.', 403)
+      if (p.allow) assert(Date.now()-seen < 5500, 'Reconnect the phone to approve CMD.')
+      terminal.approve(p)
+      try { save() } catch (error) { db.cmdGrant=null; throw error }
+      return state(true)
+    }
+    if (name.startsWith('cmd')) {
+      assert(android && !pc, 'Use the paired Android connection.', 403)
+      return terminal.handle(name,p)
+    }
+    if (name === 'mobile') {
+      assert(!pc && db.pair, 'Only the paired phone can start a mobile trigger.', 403)
+      const item = mobileFlows.find(x => x.id === p.id)
+      assert(item && Object.keys(p).length === 1, 'Workflow unavailable. Refresh CMD.', 409)
+      assert(!mobileRun?.running && Date.now() - lastStart > 1500, 'Wait for the current request to finish.', 429)
+      lastStart = Date.now()
+      mobileRun = { name: item.name, request: secret(), running: true, status: 'Running…' }
+      change++
+      dispatch(item.id, mobileRun.request)
+      return state(pc)
+    }
+    if (name === 'sshinfo') {
+      // Only the paired PC's public host keys, never private keys or account credentials.
+      const root = path.join(process.env.ProgramData || 'C:\\ProgramData', 'ssh')
+      const keys = []
+      for (const kind of ['ecdsa', 'rsa']) {
+        try {
+          const [type, key] = fs.readFileSync(path.join(root, 'ssh_host_' + kind + '_key.pub'), 'utf8').trim().split(/\s+/)
+          if (['ecdsa-sha2-nistp256', 'ssh-rsa'].includes(type) && /^[A-Za-z0-9+/]+=*$/.test(key)) keys.push(type+' '+key)
+        } catch {}
+      }
+      return { host: require('node:os').hostname(), keys, installed: fs.existsSync(path.join(win, 'OpenSSH', 'sshd.exe')) }
+    }
     if (name === 'desktop-notify') {
       assert(pc, 'Only the desktop can send automation notifications.', 403)
       assert(db.pair && valid(p.text, 1800) && p.text, 'Pair a phone before sending notifications.')
@@ -432,13 +532,17 @@ function createHub(
     }
     if (name === 'save') {
       assert(p.rev === db.rev, 'Another device edited this workspace. Latest changes loaded.', 409)
-      db.flows = validFlows(p.flows)
+      db.flows = validFlows(p.flows, db.flows)
       db.rev++
       author = pc ? 'pc' : 'phone'
     } else if (name === 'run') launch(p, pc)
     else if (name === 'unpair') {
+      mobileRun = null
       db.pair = null
+      db.cmdKey = db.cmdGrant = null
       delete db.lanIp
+      delete db.internet
+      delete db.relay
       stopLan()
       db.phone = []
       db.power = false
@@ -451,8 +555,29 @@ function createHub(
       cancel()
     } else {
       assert(pc, 'Only the PC can change permissions.', 403)
-      if (name === 'lan') {
-        assert(!db.pair && addresses().some((x) => x.ip === p.ip), 'Choose an available local network.')
+      if (name === 'cancelinvite') {
+        assert(!db.pair && !binding)
+        invite = null
+        stopLan()
+      } else if (name === 'relaypause') {
+        assert(db.pair && db.relay && typeof p.paused === 'boolean')
+        db.relay.paused = p.paused
+        seen = 0
+        stopLan()
+        if (!p.paused) startRelay(db.relay)
+      } else if (name === 'relay') {
+        assert(!db.pair && !binding, 'Disconnect the current phone first.')
+        stopLan()
+        const pair = relayClient.invitation(), code = secret()
+        const until = Date.now() + 120000
+        invite = { relay: pair, code, internet: true, until }
+        startRelay(pair)
+        expiry = setTimeout(() => { invite = null; stopLan() }, 120000)
+        const link = ['SYN2', pair.channel, pair.key, code].join('|')
+        return { link, relay: true, until, image: await QR.toDataURL(link, { width: 410, margin: 3 }) }
+      } else if (name === 'lan') {
+        const adapter = addresses().find(x => x.ip === p.ip)
+        assert(!db.pair && adapter && (!p.internet || adapter.internet), 'Choose an available network.')
         invite = null
         let pin
         try {
@@ -461,7 +586,7 @@ function createHub(
           assert(false, 'Cannot open the local connection. Check port 47832 and try again.')
         }
         const code = secret()
-        invite = { code, ip: p.ip, until: Date.now() + 120000 }
+        invite = { code, ip: p.ip, internet: adapter.internet, until: Date.now() + 120000 }
         expiry = setTimeout(() => {
           invite = null
           stopLan()
@@ -591,6 +716,7 @@ function createHub(
           body,
           auth,
           local && (!origin || origin.startsWith('http://127.0.0.1:')),
+          !!req.socket.encrypted && req.socket.server === lan && !origin,
         ),
       )
     } catch (e) {
@@ -600,20 +726,44 @@ function createHub(
     }
   }
   const server = http.createServer(handle)
-  server.on('close', stopLan)
-  if (db.pair && db.lanIp && addresses().some((x) => x.ip === db.lanIp))
-    startLan(db.lanIp).catch(() => console.error('Phone listener unavailable'))
+  // VPN adapters often appear after Windows starts Synk. Never fall back to a
+  // different interface or change the address pinned by an existing pairing.
+  let lastAdapters = ''
+  function syncAdapters() {
+    const adapters = addresses()
+    const signature = JSON.stringify(adapters)
+    if (signature !== lastAdapters) { lastAdapters = signature; change++ }
+    if (closed || binding || !db.pair || !db.lanIp) return
+    const match = adapters.find(x => x.ip === db.lanIp && (!db.internet || x.internet))
+    if (match?.internet && !db.internet) { db.internet = true; change++ }
+    if (!match) {
+      if (lan) { stopLan(); change++ }
+      return
+    }
+    if (!lan) startLan(match.ip).then(() => {
+      if (!db.pair || db.lanIp !== match.ip) stopLan()
+    }).catch(() => {})
+  }
+  const networkTimer = setInterval(syncAdapters, 4000)
+  networkTimer.unref()
+  server.on('close', () => { closed = true; clearInterval(networkTimer); stopLan() })
+  if (db.pair && db.relay && !db.relay.paused) startRelay(db.relay)
+  syncAdapters()
   server.listen(port, '127.0.0.1')
-  return { server, pcKey }
+  return { server, pcKey, desktopUpdate }
 }
 module.exports = { createHub }
 if (require.main === module) {
-  const { server, pcKey } = createHub(
+  const { server, pcKey, desktopUpdate } = createHub(
     process.env.SYNK_TEST_DIR || path.join(process.env.LOCALAPPDATA, 'AutomationHub'),
     path.join(__dirname, 'web'),
     process.env.SYNK_TEST_DIR ? 0 : 47831,
+    undefined,
+    (id, request) => console.log('mobile ' + id + ' ' + request),
   )
   server.on('listening', () => console.log('http://127.0.0.1:' + server.address().port + '/#pc=' + pcKey))
-  process.stdin.resume()
+  require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+    desktopUpdate(JSON.parse(Buffer.from(line, 'base64').toString('utf8')))
+  })
   process.stdin.on('end', () => process.exit())
 }

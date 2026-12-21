@@ -8,9 +8,6 @@ import android.webkit.*;
 import android.hardware.Camera;
 import android.graphics.Color;
 import android.Manifest;
-import com.google.zxing.*;
-import com.google.zxing.common.HybridBinarizer;
-import com.google.zxing.qrcode.QRCodeReader;
 import javax.net.ssl.*;
 import java.util.concurrent.*;
 import java.security.*;
@@ -22,52 +19,120 @@ import org.json.*;
 public class Main extends Activity {
  SharedPreferences prefs;
  Camera camera;
- WebView web;
+ WebView web, welcome;
+ volatile String pairedCode="";
+ boolean pairing;
+ SshTerminal terminal;
  ExecutorService pool=Executors.newFixedThreadPool(3);
  volatile String ip,pin,token;
+ volatile boolean foreground;
  boolean scanning;
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  protected void onCreate(Bundle b){
   super.onCreate(b);
   prefs=getSharedPreferences("hub",MODE_PRIVATE);
   ip=prefs.getString("ip","");pin=prefs.getString("pin","");token=prefs.getString("token","");
-  getWindow().setStatusBarColor(0xff1d1d20);
+  getWindow().setStatusBarColor(0xff16161c);
+  getWindow().setNavigationBarColor(0xff16161c);
   if(token.isEmpty())home("");else editor();
  }
  void display(View view){
-  FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(0xff1d1d20);
+  FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(0xff16161c);
   frame.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   frame.addView(view);setContentView(frame);
  }
- TextView label(LinearLayout l,String s,int size,int color){
-  TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(10),0,dp(12));l.addView(t);return t;
+ void restoreWelcome(){
+  ViewGroup parent=(ViewGroup)welcome.getParent();
+  if(parent!=null && welcome.isAttachedToWindow())return;
+  if(parent!=null)parent.removeView(welcome);
+  display(welcome);
  }
  void home(String error){
-  stopCamera();web=null;
-  ScrollView scroll=new ScrollView(this);
-  LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(26),dp(54),dp(26),dp(28));scroll.addView(l);
-  ImageView brand=new ImageView(this);
-  brand.setImageResource(R.drawable.synk_word);
-  brand.setContentDescription("Synk");
-  LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(dp(142),dp(52));
-  box.bottomMargin=dp(18);
-  l.addView(brand,box);
-  label(l,"Connect to your PC",27,Color.WHITE).setTypeface(null,1);
-  label(l,"On your PC, open Devices and choose Show Android QR. Use the same Wi-Fi or a shared Tailscale network. Only scan a code from your own PC.",16,0xffc6c6cc);
-  Button scan=new Button(this);scan.setText("Scan QR code");scan.setAllCaps(false);scan.setTextColor(0xff28140d);scan.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffff7145));l.addView(scan);
-  scan.setOnClickListener(v->{if(checkSelfPermission(Manifest.permission.CAMERA)!=0)requestPermissions(new String[]{Manifest.permission.CAMERA},1);else scan();});
-  label(l,"Or paste the pairing link",14,0xffc6c6cc);
-  EditText input=new EditText(this);input.setSingleLine();input.setHint("AUT1|…");input.setInputType(129);l.addView(input);
-  Button pair=new Button(this);pair.setText("Connect");pair.setAllCaps(false);l.addView(pair);
-  pair.setOnClickListener(v->pair(input.getText().toString().trim()));
-  if(!error.isEmpty())label(l,error,14,0xffffa183);
-  display(scroll);
+  stopCamera();
+  pairing=false;
+  if(terminal!=null){terminal.dispose();terminal=null;}
+  if(web!=null){
+   if(web.getParent()!=null)((ViewGroup)web.getParent()).removeView(web);
+   web.destroy();web=null;
+  }
+  if(isFinishing()||isDestroyed())return;
+  if(welcome!=null){
+   restoreWelcome();
+   welcome.evaluateJavascript("window.pairProgress?.("+JSONObject.quote(error)+")",null);
+   return;
+  }
+  welcome=localView();
+  welcome.addJavascriptInterface(new PairBridge(error),"Pairing");
+  openScreen(welcome);
  }
- public void onRequestPermissionsResult(int code,String[] p,int[] r){if(r.length>0&&r[0]==0)scan();else home("Camera unavailable. Paste your link instead.");}
- void stopCamera(){scanning=false;if(camera!=null){camera.setPreviewCallback(null);camera.stopPreview();camera.release();camera=null;}}
- protected void onPause(){super.onPause();if(scanning)home("");}
- public void onBackPressed(){if(scanning)home("");else if(web!=null)web.evaluateJavascript("document.querySelector('dialog[open] button[aria-label=Close]')?.click()",null);else super.onBackPressed();}
- protected void onDestroy(){stopCamera();pool.shutdownNow();super.onDestroy();}
+ public class PairBridge {
+  final String error;
+  PairBridge(String s){error=s;}
+  @JavascriptInterface public String message(){return error;}
+  @JavascriptInterface public void leave(){runOnUiThread(()->{if(welcome!=null && !pairing)finish();});}
+  @JavascriptInterface public void scan(){runOnUiThread(()->{
+   if(welcome==null || scanning || pairing || !foreground)return;
+   if(checkSelfPermission(Manifest.permission.CAMERA)!=0)requestPermissions(new String[]{Manifest.permission.CAMERA},1);
+   else Main.this.scan();
+  });}
+  @JavascriptInterface public void photo(){runOnUiThread(()->{
+   if(welcome!=null && !pairing && foreground)choosePhoto();
+  });}
+  @JavascriptInterface public void connect(String link){runOnUiThread(()->{
+   if(welcome!=null && !scanning && foreground && link!=null)pair(link);
+  });}
+ }
+ public void onRequestPermissionsResult(int code,String[] p,int[] r){
+  if(code==72 || code==73){if(web!=null)PhoneEvents.sync(this);return;}
+  if(r.length>0&&r[0]==0)scan();else home("Camera unavailable. Choose a QR image or paste your link.");
+ }
+ protected void onResume(){super.onResume();foreground=true;if(web!=null)PhoneEvents.sync(this);}
+ void stopCamera(){
+  scanning=false;
+  Camera c=camera;
+  camera=null;
+  if(c!=null){
+   try{c.setPreviewCallback(null);c.stopPreview();}catch(RuntimeException ignored){}
+   c.release();
+  }
+ }
+ protected void onPause(){foreground=false;super.onPause();if(scanning)home("");}
+ public void onBackPressed(){if(scanning)home("");else if(welcome!=null)welcome.evaluateJavascript("window.pairBack?.()",null);else if(web!=null)web.evaluateJavascript("document.querySelector('dialog[open] button[aria-label=Close],.phone-page button[aria-label=Close],.back-flows')?.click()",null);else super.onBackPressed();}
+ protected void onStop(){
+  if(terminal!=null)terminal.close();
+  if(web!=null)web.evaluateJavascript("window.synkStopCMD?.()",null);
+  super.onStop();
+ }
+ protected void onDestroy(){if(terminal!=null)terminal.dispose();stopCamera();pool.shutdownNow();super.onDestroy();}
+ void choosePhoto(){
+  try{
+   startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),84);
+  }catch(ActivityNotFoundException e){home("Image picker unavailable. Paste a pairing link instead.");}
+ }
+ protected void onActivityResult(int code,int result,Intent data){
+  super.onActivityResult(code,result,data);
+  if(code!=84 || result!=RESULT_OK || data==null || data.getData()==null || welcome==null)return;
+  pairing=true;
+  welcome.evaluateJavascript("window.pairProgress?.(null)",null);
+  pool.execute(()->{
+   String value;
+   try{value=PairReader.photo(getContentResolver(),data.getData());}catch(Exception failure){value=null;}
+   final String link=value;
+   runOnUiThread(()->{
+    pairing=false;
+    if(link!=null)pair(link);else home("No QR found. Try a clearer image or use the pairing link.");
+   });
+  });
+ }
+ void focus(Camera c){
+  if(camera!=c || c==null)return;
+  try{
+   c.cancelAutoFocus();
+   c.autoFocus((ok,current)->{
+    if(camera==current)try{current.cancelAutoFocus();}catch(RuntimeException ignored){}
+   });
+  }catch(RuntimeException ignored){}
+ }
  void scan(){
   SurfaceView v=new SurfaceView(this);scanning=true;
   v.getHolder().addCallback(new SurfaceHolder.Callback(){
@@ -75,44 +140,115 @@ public class Main extends Activity {
    public void surfaceDestroyed(SurfaceHolder h){stopCamera();}
    public void surfaceCreated(SurfaceHolder h){
     try{
-     camera=Camera.open();camera.setDisplayOrientation(90);
+     if(!scanning)return;
+     Camera.CameraInfo info=new Camera.CameraInfo();
+     int lens=0;
+     for(int i=0;i<Camera.getNumberOfCameras();i++){
+      Camera.getCameraInfo(i,info);
+      if(info.facing==Camera.CameraInfo.CAMERA_FACING_BACK){lens=i;break;}
+     }
+     Camera.getCameraInfo(lens,info);
+     camera=Camera.open(lens);
+     camera.setDisplayOrientation(info.orientation);
      Camera.Parameters p=camera.getParameters();
-     if(p.getSupportedFocusModes().contains("continuous-picture"))p.setFocusMode("continuous-picture");
-     camera.setParameters(p);camera.setPreviewDisplay(h);camera.startPreview();
-     camera.setOneShotPreviewCallback(Main.this::decode);
-    }catch(Exception e){home("Camera unavailable. Paste your link instead.");}
+     Camera.Size best=null;
+     for(Camera.Size size:p.getSupportedPreviewSizes()){
+      if(size.width<=1600 && size.height<=1080 &&
+        (best==null || size.width*size.height>best.width*best.height))best=size;
+     }
+     if(best!=null)p.setPreviewSize(best.width,best.height);
+     if(p.getSupportedPreviewFormats().contains(android.graphics.ImageFormat.NV21))
+      p.setPreviewFormat(android.graphics.ImageFormat.NV21);
+     if(p.getSupportedFocusModes()!=null)for(String mode:new String[]{"continuous-picture","continuous-video","auto"}){
+      if(p.getSupportedFocusModes().contains(mode)){p.setFocusMode(mode);break;}
+     }
+     try{camera.setParameters(p);}catch(RuntimeException ignored){}
+     Camera.Parameters actual=camera.getParameters();
+     Camera.Size preview=actual.getPreviewSize();
+     boolean portrait=info.orientation%180!=0;
+     int width=portrait?preview.height:preview.width,height=portrait?preview.width:preview.height;
+     float scale=Math.max(v.getWidth()/(float)width,v.getHeight()/(float)height);
+     v.setLayoutParams(new FrameLayout.LayoutParams(Math.round(scale*width),Math.round(scale*height),Gravity.CENTER));
+     camera.setPreviewDisplay(h);camera.startPreview();
+     Camera active=camera;
+     active.setErrorCallback((err,c)->{if(camera==c)home("Camera stopped. Reopen the scanner or choose a QR image.");});
+     if("auto".equals(actual.getFocusMode()))focus(active);
+     active.setOneShotPreviewCallback(Main.this::decode);
+    }catch(Exception e){home("Camera unavailable. Choose a QR image or paste your link.");}
    }
-  });display(v);
+  });
+  FrameLayout view=new FrameLayout(this);
+  view.addView(v);
+  ScanGuide guide=new ScanGuide(this);
+  guide.setOnClickListener(button->focus(camera));
+  view.addView(guide);
+  Button back=new Button(this);
+  back.setText("Cancel");back.setAllCaps(false);back.setTextColor(Color.WHITE);
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+  bg.setColor(0xee33333e);bg.setCornerRadius(dp(24));back.setBackground(bg);
+  FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(dp(128),dp(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+  pos.bottomMargin=dp(34);view.addView(back,pos);
+  back.setOnClickListener(button->home(""));
+  Button photo=new Button(this);
+  photo.setText("Open QR image");photo.setAllCaps(false);photo.setTextColor(Color.WHITE);
+  photo.setBackgroundColor(Color.TRANSPARENT);
+  FrameLayout.LayoutParams pick=new FrameLayout.LayoutParams(dp(166),dp(46),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+  pick.bottomMargin=dp(86);view.addView(photo,pick);
+  photo.setOnClickListener(button->{home("");choosePhoto();});
+  display(view);
  }
  void decode(byte[] bytes,Camera c){
   if(camera!=c)return;
-  Camera.Size size=c.getParameters().getPreviewSize();
+  Camera.Size size;
+  try{size=c.getParameters().getPreviewSize();}catch(RuntimeException error){home("Camera stopped. Try again.");return;}
   pool.execute(()->{
-   try{
-    LuminanceSource y=new PlanarYUVLuminanceSource(bytes,size.width,size.height,0,0,size.width,size.height,false);
-    String code=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(y))).getText();
-    runOnUiThread(()->{if(camera==c)pair(code);});
-   }catch(Exception e){runOnUiThread(()->{if(camera==c)c.setOneShotPreviewCallback(this::decode);});}
+   String found;
+   try{found=PairReader.frame(bytes,size.width,size.height);}catch(RuntimeException missed){found=null;}
+   final String link=found;
+   runOnUiThread(()->{
+    if(camera!=c || !scanning)return;
+    if(link!=null){pair(link);return;}
+    getWindow().getDecorView().postDelayed(()->{
+     if(camera==c && scanning)try{c.setOneShotPreviewCallback(this::decode);}
+     catch(RuntimeException e){home("Camera stopped. Try again.");}
+    },80);
+   });
   });
  }
  void pair(String link){
+  if(pairing || welcome==null || isDestroyed())return;
   stopCamera();
+  pairing=true;
   String[] a=link.split("[|]");
-  if(a.length!=4||!a[0].equals("AUT1")||!a[1].matches("[0-9.]{7,15}")||!a[2].matches("[a-f0-9]{64}")||!a[3].matches("[a-zA-Z0-9_-]{43}")){home("Use the Android QR from Devices.");return;}
-  ip=a[1];pin=a[2];token="";
-  ProgressBar progress=new ProgressBar(this);FrameLayout center=new FrameLayout(this);center.addView(progress,new FrameLayout.LayoutParams(dp(42),dp(42),17));display(center);
+  String part="[a-zA-Z0-9_-]{43}";
+  boolean remote=a.length==4 && a[0].equals("SYN2") && a[1].matches(part) && a[2].matches(part);
+  boolean local=a.length==4 && a[0].equals("AUT1") && a[1].matches("[0-9.]{7,15}") && a[2].matches("[a-f0-9]{64}");
+  if((!remote && !local)||!a[3].matches(part)){home("Use the Android QR from Devices.");return;}
+  ip=remote?"relay:"+a[1]:a[1];pin=a[2];token="";
+  restoreWelcome();
+  welcome.evaluateJavascript("window.pairProgress?.(null)",null);
   pool.execute(()->{
    try{
-    JSONObject data=new JSONObject(request("pair",new JSONObject().put("code",a[3]).toString()).body);
+    String key=PhoneKey.create();
+    JSONObject data=new JSONObject(request("pair",new JSONObject().put("code",a[3]).put("cmdKey",key).toString()).body);
     if(data.has("error")){runOnUiThread(()->home(data.optString("error")));return;}
     token=data.getString("token");
     prefs.edit().putString("token",token).putString("ip",ip).putString("pin",pin).apply();
-    runOnUiThread(this::editor);
-   }catch(Exception e){runOnUiThread(()->home("Could not connect. Check the network and PC firewall, then create a fresh QR."));}
+    String code=PhoneKey.code(key);
+    runOnUiThread(()->{
+     if(isDestroyed() || isFinishing())return;
+     pairedCode=data.optBoolean("cmd")?code:"";
+     editor();
+    });
+   }catch(Exception e){runOnUiThread(()->home(remote?"Check both devices are online and their clocks are correct. Wait for the Internet QR and try again.":"Could not connect. Check the network and PC firewall, then create a fresh QR."));}
   });
  }
  static class Reply{int status;String body;Reply(int s,String b){status=s;body=b;}}
  Reply request(String action,String data)throws Exception{
+  return request(ip,pin,token,action,data);
+ }
+ static Reply request(String ip,String pin,String token,String action,String data)throws Exception{
+  if(ip.startsWith("relay:"))return SynkRelay.request(ip.substring(6),pin,token,action,data);
   final String expected=pin;
   X509TrustManager trust=new X509TrustManager(){
    public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
@@ -141,21 +277,83 @@ public class Main extends Activity {
   }finally{con.disconnect();}
  }
  public class Bridge{
+  @JavascriptInterface public String pairCode(){String code=pairedCode;pairedCode="";return code;}
+  @JavascriptInterface public String events(){return PhoneEvents.status(Main.this,false);}
+  @JavascriptInterface public String wifiName(){return PhoneEvents.wifi(Main.this);}
+  @JavascriptInterface public void pauseEvents(){runOnUiThread(()->PhoneEvents.pauseAll(Main.this));}
+  @JavascriptInterface public void wifiPermission(){runOnUiThread(()->requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},72));}
+  @JavascriptInterface public boolean saveEvents(String json){
+   if(json==null || json.length()>32000 || token.isEmpty() || !PhoneEvents.valid(json))return false;
+   prefs.edit().putString("events",json).apply();
+   runOnUiThread(()->{
+    if(web==null || token.isEmpty())return;
+    PhoneEvents.sync(Main.this);
+    if(Build.VERSION.SDK_INT>=33 && !prefs.getBoolean("askedNotes",false) && !json.equals("[]")){
+     prefs.edit().putBoolean("askedNotes",true).apply();
+     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},73);
+    }
+   });
+   return true;
+  }
+  @JavascriptInterface public String signCMD(String challenge){
+   if(isFinishing() || !hasWindowFocus() || getSystemService(KeyguardManager.class).isDeviceLocked())return "";
+   return PhoneKey.sign(challenge);
+  }
   @JavascriptInterface public void post(String id,String action,String body){
    if(!action.matches("[a-z]+"))return;
+   final String session=token;
+   final WebView origin=web;
    pool.execute(()->{
+    if(!session.equals(token))return;
     Reply r;
-    try{r=request(action,body);}catch(Exception e){r=new Reply(503,"{\"error\":\"Hub unreachable. Check the PC and network.\"}");}
+    // The WebView may still have queued polls after Android backgrounds the app.
+    // User-enabled event rules go through PhoneEvents separately.
+    if(!foreground && action.equals("state"))r=new Reply(200,"{\"unchanged\":true}");
+    else try{r=request(ip,pin,session,action,body);}catch(Exception e){r=new Reply(503,"{\"error\":\"Hub unreachable. Check the PC and network.\"}");}
+    if(r.status==401 || (action.equals("unpair") && r.status==200))runOnUiThread(()->{
+     if(!session.equals(token))return;
+     if(terminal!=null)terminal.close();TerminalLogin.forget(prefs);PhoneEvents.clear(Main.this);
+    });
     final String script="window.receiveResult("+JSONObject.quote(id)+","+r.status+","+JSONObject.quote(r.body)+")";
-    runOnUiThread(()->{if(web!=null)web.evaluateJavascript(script,null);});
+    runOnUiThread(()->{if(web!=null && web==origin && session.equals(token))web.evaluateJavascript(script,null);});
    });
   }
-  @JavascriptInterface public void reset(){runOnUiThread(()->{prefs.edit().clear().apply();token="";home("Disconnect the previous phone in Devices before pairing again.");});}
+  @JavascriptInterface public void reset(){runOnUiThread(()->{token="";PhoneEvents.clear(Main.this);TerminalLogin.forget(prefs);prefs.edit().clear().apply();home("Disconnect the previous phone in Devices before pairing again.");});}
  }
- void editor(){
-  web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
-  web.addJavascriptInterface(new Bridge(),"Companion");
+ void openScreen(WebView screen){
+  display(screen);
+  FrameLayout host=(FrameLayout)screen.getParent();
+  FrameLayout splash=new FrameLayout(this);
+  splash.setBackgroundColor(0xff16161c);
+  splash.setClickable(true);
+  ImageView mark=new ImageView(this);
+  mark.setImageResource(R.drawable.synk_word);
+  mark.setContentDescription("Opening Synk");
+  splash.addView(mark,new FrameLayout.LayoutParams(dp(116),dp(43),Gravity.CENTER));
+  host.addView(splash);
+  screen.setTag(splash);
+  mark.setAlpha(.55f);
+  mark.animate().alpha(1).setDuration(280).start();
+  screen.loadUrl("https://appassets.androidplatform.net/");
+ }
+ WebView localView(){
+  WebView web=new WebView(this);
+  web.setBackgroundColor(0xff16161c);
+  web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+  web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
   web.setWebViewClient(new WebViewClient(){
+   public void onPageFinished(WebView w,String url){
+    View splash=(View)w.getTag();
+    if(splash==null)return;
+    w.setTag(null);
+    w.postVisualStateCallback(1,new WebView.VisualStateCallback(){
+     public void onComplete(long id){
+      splash.animate().alpha(0).setDuration(165).withEndAction(()->{
+       if(splash.getParent()!=null)((ViewGroup)splash.getParent()).removeView(splash);
+      }).start();
+     }
+    });
+   }
    public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
    public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
     String path=r.getUrl().getPath();
@@ -167,6 +365,17 @@ public class Main extends Activity {
     return new WebResourceResponse("text/plain","UTF-8",null);
    }
   });
-  display(web);web.loadUrl("https://appassets.androidplatform.net/");
+  return web;
+ }
+ void editor(){
+  pairing=false;
+  WebView old=welcome;
+  welcome=null;
+  web=localView();
+  web.addJavascriptInterface(new Bridge(),"Companion");
+  terminal=new SshTerminal(this,web);
+  web.addJavascriptInterface(terminal,"SynkSSH");
+  openScreen(web);
+  if(old!=null)old.destroy();
  }
 }

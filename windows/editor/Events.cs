@@ -65,6 +65,7 @@ public sealed class EventSpec {
 public sealed class Signal {
     public int Kind,Edge,Chord;
     public string Device;
+    public string MobileRequest;
     public Rule Source;
     public string FilePath;
 }

@@ -1,6 +1,6 @@
 const kinds = {
   start: ['Manual trigger', 'Trigger', 'On click or tap'],
-  cmd: ['Run command', 'Windows', 'Windows version'],
+  cmd: ['Run command', 'Windows', 'Check restart status'],
   phone: ['Send to phone', 'Phone', 'In-app message'],
   log: ['Write to log', 'Utility', 'Save run output'],
   wait: ['Delay', 'Utility', 'Wait before continuing'],
@@ -10,21 +10,21 @@ const kinds = {
   script: ['Run script', 'Windows', 'PC-approved script'],
   power: ['Shut down', 'Windows', 'Requires confirmation'],
 }
-const commands = {
-  ipconfig: 'IP addresses',
-  disk: 'Free disk space',
-  battery: 'Battery level',
-  uptime: 'PC uptime',
-  memory: 'Available memory',
-  cpu: 'CPU usage',
-  tasks: 'Top processes',
-  wifi: 'Wi-Fi status',
-  ver: 'Windows version',
-  hostname: 'Computer name',
-  whoami: 'Current user',
-  time: 'Local time',
-  date: 'Local date',
+const tools = {
+  media: ['Play or pause', 'Toggle the active media player on your PC'],
+  quieter: ['Volume down', 'Lower system volume by one step'],
+  louder: ['Volume up', 'Raise system volume by one step'],
+  mute: ['Mute or unmute', 'Toggle Windows system audio'],
+  downloads: ['Open Downloads', 'Show your Downloads folder in Explorer'],
+  workspace: ['Create today’s folder', 'Create and open a dated folder in Documents'],
+  large: ['Find large downloads', 'List the five largest files at the top of Downloads'],
+  snip: ['Start a snip', 'Select an area on your PC to copy a screenshot'],
+  startup: ['Manage startup apps', 'Open Windows startup settings'],
+  sound: ['Switch audio output', 'Open sound settings to choose a device on the PC'],
+  report: ['Build battery report', 'Save a new HTML report in Documents'],
+  rebootcheck: ['Check restart status', 'Look for pending Windows Update and servicing restarts'],
 }
+const commands = Object.fromEntries(Object.entries(tools).map(([key, [label]]) => [key,label]))
 const groups = [
   ['Windows', ['cmd', 'script', 'desktop', 'power']],
   ['Phone', ['phone', 'buzz', 'browser']],
@@ -38,7 +38,7 @@ function makeNode(kind, id, x, y) {
     y,
     value:
       {
-        cmd: 'ver',
+        cmd: 'rebootcheck',
         phone: 'PC check complete. {{output}}',
         desktop: 'Workflow update: {{output}}',
         log: '{{output}}',
@@ -73,4 +73,4 @@ function phoneSteps(value) {
     ? lines
     : null
 }
-module.exports = { phoneSteps, kinds, commands, groups, makeNode, starter }
+module.exports = { tools, phoneSteps, kinds, commands, groups, makeNode, starter }

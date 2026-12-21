@@ -110,6 +110,8 @@ partial class App {
                 name="Untitled workflow "+suffix++;
             input.Text=name;
         } else input.Text=source==list.SelectedItem?Box("RuleName").Text:source.Name;
+        Show("FirstTriggerPanel",create);
+        Choice("FirstTrigger").SelectedIndex=0;
         Get<Button>("ConfirmName").Content=create?"Create workflow":"Rename";
         Panel(create?"New workflow":"Rename workflow","WorkflowNamePanel");
         input.Focus();
@@ -128,6 +130,23 @@ partial class App {
         if(source==list.SelectedItem) Box("RuleName").Text=name;
     }
     void InitWorkflowNames() {
+        var first=Choice("FirstTrigger");
+        int[] triggerIds={-1,7,1,6,0,5,2,3,4};
+        string[] hints={"Start with a blank canvas and add a trigger later.",
+            "Run from CMD on your paired phone. Add an action, enable the workflow and save it.",
+            "Choose the time of day for this workflow.",
+            "Record a key combination to run the workflow.",
+            "Choose a folder and the filenames to watch.",
+            "Select a device and choose connection or removal.",
+            "Run after you unlock your Windows session.",
+            "Run each time Synk opens.",
+            "Start Synk and run the workflow when you sign in."};
+        foreach(int kind in triggerIds) first.Items.Add(kind<0?"Choose later":triggers[kind]);
+        first.SelectionChanged+=delegate {
+            if(first.SelectedIndex<0)return;
+            Get<TextBlock>("FirstHint").Text=hints[first.SelectedIndex];
+            if(creatingWorkflow) Get<Button>("ConfirmName").Content=first.SelectedIndex==0?"Create workflow":"Set up trigger";
+        };
         Click("New",()=>NameWorkflow(true,null));
         Click("RenameWorkflow",RenameCurrent);
         Click("CancelName",()=>ClosePanel(true));
@@ -142,9 +161,16 @@ partial class App {
         Click("ConfirmName",()=>{
             string name=field.Text.Trim();
             if(name.Length==0) return;
+            int firstKind=creatingWorkflow ? triggerIds[first.SelectedIndex] : -1;
             if(creatingWorkflow) Draft(3);
             CommitName(renameSource,name);
             ClosePanel(false);
+            if(firstKind>=0) {
+                editing=0; editingSource=null;
+                ConfigureTrigger(firstKind);
+                Get<Button>("Apply").Content="Add trigger";
+                return;
+            }
             if(renameSource!=null) Get<TextBlock>("Feedback").Text="Workflow renamed";
         });
         var title=Box("RuleName");
@@ -207,7 +233,9 @@ partial class App {
             }
             art.Margin=new Thickness(0,0,10,0);
             row.Children.Add(art);
-            row.Children.Add(Label(template.Name,13,"#F0F0F2"));
+            var nameLabel=Label(template.Name,14,"#F0F0F2");
+            nameLabel.SetResourceReference(TextBlock.FontSizeProperty,"BodySize");
+            row.Children.Add(nameLabel);
             var button=new Button { Style=(Style)window.FindResource("Nav"), Content=row, DataContext=template, ToolTip=template.Name+"  ·  Right-click for options" };
             System.Windows.Automation.AutomationProperties.SetName(button,template.Name);
             Action load=()=>{list.SelectedIndex=-1; Edit(template,0);};
