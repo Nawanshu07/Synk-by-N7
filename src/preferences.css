@@ -111,7 +111,7 @@
 .handset .cmd-result pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;user-select:text}
 .workspace .saved-cmd article {grid-template-columns:minmax(0,1fr)}
 .waiting-pc {color:var(--ink);background:var(--paper);text-align:center}
-.waiting-pc p {color:var(--dim);max-width:340px;line-height:1.6}
+.waiting-pc p {color:var(--dim);max-width:340px;margin-left:auto;margin-right:auto;line-height:1.6}
 
 /* WebView sits below the native Windows title bar. */
 .workspace.shared-native .studio {display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;padding:0}
