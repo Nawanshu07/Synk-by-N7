@@ -14,9 +14,9 @@ OutputBaseFilename=Synk-Windows-Setup
 AppMutex=Local\AutomationWorkflowHub47831
 #endif
 AppName=Synk
-AppVersion=1.3.0-beta.16
+AppVersion=1.1.0
 AppPublisher=N7
-VersionInfoVersion=1.3.0.16
+VersionInfoVersion=1.1.0.0
 AppSupportURL=https://github.com/Nawanshu07/Synk-by-N7/issues
 AppUpdatesURL=https://github.com/Nawanshu07/Synk-by-N7/releases
 PrivilegesRequired=lowest
@@ -42,7 +42,7 @@ WizardReady=Install Synk
 ReadyLabel1=Set up Synk for your Windows account. Your saved workflows and phone pairing will stay in place.
 ReadyLabel2a=Choose Install to continue.
 FinishedHeadingLabel=Synk is ready
-FinishedLabel=To connect a phone, copy Synk-Android.apk to Android and install it. Then open Phone & devices in Synk on your PC to pair.
+FinishedLabel=To connect a phone, copy Synk-Android.apk to Android and install it. Then open Devices in Synk on your PC to pair.
 
 [Files]
 Source: "..\build\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
@@ -138,7 +138,7 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := 'Synk for Windows' + NewLine + Space + ExpandConstant('{app}') +
     NewLine + NewLine + 'Android companion included' + NewLine + Space +
-    'Find the APK under Phone & devices.' + NewLine + NewLine +
+    'Find the APK under Devices.' + NewLine + NewLine +
     'QR pairing supports CMD without OpenSSH.' + NewLine + Space +
     'Optional OpenSSH allows separate Windows logins from the private local subnet and stays installed after Synk is removed.';
   if not HasWebView() then

@@ -1,4 +1,4 @@
-// Generate platform resources from the two optical sizes and the outlined wordmark.
+// Loop artwork is outlined. All sizes share the same silhouette.
 const fs = require('node:fs'),
   path = require('node:path')
 const { Resvg } = require('@resvg/resvg-js')
@@ -8,13 +8,13 @@ function save(f, bytes) {
 }
 const read = (f) => fs.readFileSync('brand/' + f + '.svg', 'utf8').trim()
 const icon = read('Synk'),
-  compact = read('compact'),
+  compact = icon,
   word = read('wordmark')
 const inner = (svg) => svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
 const render = (svg, width) =>
   new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng()
-const tile = '<rect width="240" height="240" rx="54" fill="#1B1522"/>'
-const symbol = inner(icon).replace('  ' + tile, '')
+const symbol = inner(icon).replace(/^<rect[^>]*\/>/, '')
+save('brand/compact.svg', compact)
 const svg = (w, h, art) =>
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
   w +
@@ -27,15 +27,8 @@ const svg = (w, h, art) =>
   '" fill="none" role="img" aria-label="Synk">' +
   art +
   '</svg>'
-function lockup(dark) {
-  const mark = dark
-    ? '<g transform="translate(-22 -20.4) scale(.87)">' + symbol + '</g>'
-    : '<g transform="scale(.7)">' + inner(icon) + '</g>'
-  const letters = dark ? inner(word).replace('#1B1522', '#FFF4EE') : inner(word)
-  return svg(458, 168, mark + '<g transform="translate(204 39) scale(.112)">' + letters + '</g>')
-}
-const light = lockup(false),
-  dark = lockup(true)
+const light = word,
+  dark = word.replaceAll('#133E35', '#F7F29D')
 for (const [key, asset] of [
   ['Synk-light', light],
   ['Synk-dark', dark],
@@ -44,7 +37,8 @@ for (const [key, asset] of [
   save('brand/' + key + '.png', render(asset, 1374))
 }
 save('brand/Synk.png', render(icon, 1024))
-save('build/runtime/web/synk.svg', dark)
+save('build/runtime/web/synk.svg', light)
+save('build/runtime/web/synk-dark.svg', dark)
 save('build/runtime/web/icon.svg', compact)
 save('build/runtime/web/favicon.png', render(compact, 32))
 const sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
@@ -64,14 +58,14 @@ sizes.forEach((n, i) => {
 })
 save('brand/Synk.ico', Buffer.concat([header, ...pngs]))
 // Leave room for Android's circle, squircle and rounded-square launcher masks.
-const fg = svg(432, 432, '<g transform="translate(93 93) scale(1.025)">' + symbol + '</g>')
+const fg = svg(432, 432, '<g transform="translate(60 60) scale(1.21875)">' + symbol + '</g>')
 save('android/res/drawable-xxxhdpi/synk_fg.png', render(fg, 432))
-save('android/res/drawable-nodpi/synk_word.png', render(dark, 916))
+save('android/res/drawable-nodpi/synk_word.png', render(light, 990))
 save(
   'android/res/mipmap-anydpi-v26/synk.xml',
-  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/synk_plum"/>\n  <foreground android:drawable="@drawable/synk_fg"/>\n</adaptive-icon>\n',
+  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/synk_green"/>\n  <foreground android:drawable="@drawable/synk_fg"/>\n</adaptive-icon>\n',
 )
-save('android/res/values/colors.xml', '<resources><color name="synk_plum">#1B1522</color></resources>\n')
+save('android/res/values/colors.xml', '<resources><color name="synk_green">#133E35</color></resources>\n')
 const uri = (x) => 'data:image/svg+xml;base64,' + Buffer.from(x).toString('base64')
 const samples = [160, 96, 64, 48, 32, 24, 16]
   .map(
@@ -102,12 +96,12 @@ save(
   `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synk</title><link rel="icon" href="${uri(compact)}"><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f1ef;font:14px system-ui;color:#1b1522}
+*{box-sizing:border-box}body{margin:0;background:#f3f1ef;font:14px system-ui;color:#133e35}
 main{max-width:1100px;margin:0 auto;padding:4vw 3vw;display:grid;grid-template-columns:2fr 3fr;gap:12px}
 section{min-height:300px;display:flex;align-items:center;justify-content:center;background:white}
 a{display:block;width:min(75%,458px)}img{display:block}a img{width:100%}
 .app{grid-row:span 2;flex-direction:column}.app a{width:min(68%,265px)}.app .word{margin-top:28px;width:38%}
-.light{background:#fff4ee}.dark{background:#1b1522}.sizes{grid-column:1/-1;flex-wrap:wrap;gap:clamp(14px,4vw,50px);align-items:baseline;padding:42px 16px;min-height:0}
+.light{background:#fffef0}.dark{background:#133e35}.sizes{grid-column:1/-1;flex-wrap:wrap;gap:clamp(14px,4vw,50px);align-items:baseline;padding:42px 16px;min-height:0}
 figure{margin:0;text-align:center;color:#655e67;font-size:12px}figcaption{margin-top:14px}
 footer{grid-column:1/-1;display:flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:12px}
 footer a{width:auto;color:inherit;text-underline-offset:4px}

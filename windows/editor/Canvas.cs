@@ -13,7 +13,7 @@ partial class App {
     readonly Dictionary<Link,PathShape> wires=new Dictionary<Link,PathShape>();
     readonly Dictionary<FrameworkElement,Func<Point>> pins=new Dictionary<FrameworkElement,Func<Point>>();
     readonly Dictionary<int,Border> inputs=new Dictionary<int,Border>();
-    const string Yes="#63D6AC", No="#FB948C";
+    const string Yes="#0D6954", No="#A13728";
     const double HalfWidth=100,HalfHeight=45;
     string NodeTitle(int id) {
         if(Flow.IsInput(actions,id)) return SourceTitle(SourceAt(id));
@@ -85,11 +85,11 @@ partial class App {
         string title=empty?"Add trigger":NodeTitle(id);
         int icon=empty||branch ? -1 : source ? TriggerIcon(SourceAt(id).Trigger):ActionIcon(step.Kind);
         string detail=empty?"Start a workflow":source?SourceDetail(SourceAt(id)):branch?ConditionSummary(step):ActionDetail(step);
-        string tint=branch?"#C6AAFF":icon<0?"#FF955F":colors[icon];
-        string edge=source||empty?"#9B5236":branch?"#675781":"#494B54";
+        string tint=branch?"#6A3B8F":icon<0?"#9A411B":colors[icon];
+        string edge=source||empty?"#753D31":branch?"#6F537E":"#435F52";
         var face=new Border {Width=HalfWidth*2,Height=HalfHeight*2,
             CornerRadius=new CornerRadius(19),BorderBrush=Paint(edge),BorderThickness=new Thickness(1.4),
-            Background=Paint(source?"#342621":branch?"#2D2837":"#27282D")};
+            Background=Paint(source?"#FFDCCF":branch?"#EDDEFF":"#FFFFFF")};
         var body=new Grid {Margin=new Thickness(17,0,16,0)};
         face.Child=body;
         FrameworkElement glyph=Icon(icon,19);
@@ -101,7 +101,7 @@ partial class App {
         body.Children.Add(new Border {Width=36,Height=36,CornerRadius=new CornerRadius(10),Background=Paint("#19"+tint.Substring(1)),
             Child=glyph,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center});
         var labels=new StackPanel {Margin=new Thickness(46,0,branch?39:0,0),VerticalAlignment=VerticalAlignment.Center};
-        var caption=Label(title,14,"#F5F5F8");
+        var caption=Label(title,14,"#23231F");
         caption.SetResourceReference(TextBlock.FontSizeProperty,"NodeSize");
         caption.FontWeight=FontWeights.SemiBold;
         labels.Children.Add(caption);
@@ -118,7 +118,7 @@ partial class App {
                 body.Children.Add(output);
             }
         }
-        var sub=Label(summary.Replace("\r"," ").Replace("\n"," "),12,"#C2C3CD");
+        var sub=Label(summary.Replace("\r"," ").Replace("\n"," "),12,"#51544E");
         sub.SetResourceReference(TextBlock.FontSizeProperty,"DetailSize");
         sub.Margin=new Thickness(0,4,0,0);
         labels.Children.Add(sub);
@@ -128,7 +128,7 @@ partial class App {
         System.Windows.Automation.AutomationProperties.SetName(button,title);
         button.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true; NodeMenu(id);};
         button.Click+=delegate {if(!dragged) OpenNode(id);dragged=false;};
-        button.MouseEnter+=delegate {face.BorderBrush=Paint("#FF8957");};
+        button.MouseEnter+=delegate {face.BorderBrush=Paint("#C24C30");};
         button.MouseLeave+=delegate {face.BorderBrush=Paint(edge);};
         if(!empty) {
             button.PreviewMouseLeftButtonDown+=(s,e)=>BeginDrag(e,id);

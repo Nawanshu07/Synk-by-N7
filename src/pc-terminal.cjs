@@ -27,9 +27,10 @@ function deviceKey(encoded) {
 }
 
 function pcTerminal(db, changed) {
-  let pending, current
+  let pending, current, single
   function stop() {
     pending = null
+    if (single) { single.kill(); single=null; changed() }
     const s = current
     if (!s) return
     current = null
@@ -54,7 +55,8 @@ function pcTerminal(db, changed) {
     return {
       id,
       approved: db.cmdGrant === db.pair,
-      active: !!current,
+      active: !!current || !!single,
+      quickRun: true,
       account: pc ? os.userInfo().username : undefined,
     }
   }
@@ -72,14 +74,16 @@ function pcTerminal(db, changed) {
       'Approve CMD in Devices on your PC.',
     )
     if (name === 'cmdchallenge') {
-      pending = { value: secret(), until: Date.now() + 30000 }
+      const line = p.line
+      if (line !== undefined) requireAccess(typeof line === 'string' && line.trim() && line.length <= 8191 && !/[\x00-\x1f\x7f]/.test(line))
+      pending = { value: secret(), until: Date.now() + 30000, line }
       return { challenge: pending.value }
     }
-    if (name === 'cmdopen') {
+    if (name === 'cmdopen' || name === 'cmdonce') {
       const challenge = pending
       pending = null
       requireAccess(
-        challenge &&
+        challenge && (name === 'cmdonce') === (challenge.line !== undefined) &&
           challenge.until > Date.now() &&
           typeof p.signature === 'string' &&
           p.signature.length < 150,
@@ -93,6 +97,25 @@ function pcTerminal(db, changed) {
         ),
         'This phone key does not match. Pair again.',
       )
+      if (name === 'cmdonce') {
+        requireAccess(!single && !current, 'Another command session is active.')
+        return new Promise(resolve=>{
+          const processRef = single = require('node:child_process').execFile(
+            path.join(process.env.SystemRoot,'System32','cmd.exe'),
+            ['/d','/s','/c','"'+challenge.line+'"'],
+            {windowsVerbatimArguments:true,windowsHide:true,cwd:os.homedir(),timeout:8000,maxBuffer:65536},
+            (error,out,err)=>{
+              if (single!==processRef) return resolve({ok:false,output:'CMD access ended.'})
+              single=null
+              changed()
+              const output=[out.trim(),err.trim()].filter(Boolean).join('\n')
+              resolve({ok:!error,output:error?.killed?'Command timed out. Check the PC before retrying.':
+                output.slice(0,8000)+(output.length>8000?'…':'') || (error?'Command failed.':'Completed')})
+            })
+          processRef.stdin.end()
+          changed()
+        })
+      }
       stop()
       const pty = require('node-pty').spawn(
         path.join(process.env.SystemRoot, 'System32', 'cmd.exe'),

@@ -8,9 +8,6 @@ using System.Windows.Media;
 using System.Windows.Input;
 
 partial class App {
-    List<Rule> templates;
-    Store library;
-    Rule pendingTemplate;
     readonly List<Rule> selection = new List<Rule>();
     Point anchor;
     void Anchor(FrameworkElement element) {
@@ -37,7 +34,7 @@ partial class App {
         layer.Focus();
     }
     void Line() {
-        Get<StackPanel>("Picker").Children.Add(new Border {Height=1, Background=Paint("#424242"),Margin=new Thickness(0,4,0,4)});
+        Get<StackPanel>("Picker").Children.Add(new Border {Height=1, Background=Paint("#D7D7C8"),Margin=new Thickness(0,4,0,4)});
     }
     void Row(string glyph,string title,Action run,string hint="",string help="",bool enabled=true) {
         var row=new DockPanel();
@@ -48,7 +45,7 @@ partial class App {
         row.Children.Add(shortcut);
         row.Children.Add(new TextBlock {Text=title,VerticalAlignment=VerticalAlignment.Center});
         var btn=new Button {Content=row,Style=(Style)window.FindResource("MenuRow"),IsEnabled=enabled};
-        if(glyph=="\uE74D") btn.Foreground=Paint("#FF9A94");
+        if(glyph=="\uE74D") btn.Foreground=Paint("#993A28");
         if (help!="") btn.ToolTip=help;
         System.Windows.Automation.AutomationProperties.SetName(btn,title);
         btn.Click+=delegate {
@@ -88,7 +85,6 @@ partial class App {
         Row("\uE710","New workflow…",()=>NameWorkflow(true,null),"Ctrl+N");
         Row("\uE70F","Rename workflow…",RenameCurrent,"F2");
         Row("\uE74E","Save flow",SaveWorkflow,"Ctrl+S","",actions.Count>0);
-        Row("\uE8B7","Save as template…",()=>NameTemplate(Read()),"","",actions.Count>0);
         Line();
         Row("\uE756","Run command…",QuickCommand);
         Row("\uE8FD","Combine workflows…",CombinePanel);
@@ -190,78 +186,6 @@ partial class App {
             Get<Button>("RenameWorkflow").Focus();
         };
     }
-    void NameTemplate(Rule r) {
-        pendingTemplate=r;
-        Box("TemplateName").Text=r.Name;
-        Panel("Save as template","NamePanel");
-        Box("TemplateName").Focus();
-        Box("TemplateName").SelectAll();
-    }
-    void SaveTemplate() {
-        string name=Box("TemplateName").Text.Trim();
-        if (name.Length==0) throw new Exception("Enter a template name.");
-        var next=new List<Rule>(templates);
-        int existing=next.FindIndex(t=>String.Equals(t.Name,name,StringComparison.OrdinalIgnoreCase));
-        if(existing>=0 && !Prompt(window,"Replace template?","A template named “"+name+"” already exists. Replacing it will overwrite the saved version.",PromptKind.Replace)) return;
-        pendingTemplate.Name=name;
-        if(existing>=0) next[existing]=pendingTemplate; else next.Add(pendingTemplate);
-        WriteLibrary(next);
-        ClosePanel(false);
-        Log("Template saved");
-    }
-    void WriteLibrary(List<Rule> next) {
-        library.Save(next);
-        templates=library.Load();
-        RefreshLibrary();
-    }
-    void DeleteTemplate(Rule r) {
-        var next=new List<Rule>(templates);
-        next.Remove(r);
-        WriteLibrary(next);
-        Log("Template deleted");
-    }
-    void RefreshLibrary() {
-        var panel=Get<StackPanel>("TemplateList");
-        panel.Children.Clear();
-        foreach (var item in templates) {
-            Rule template=item;
-            var row=new DockPanel();
-            FrameworkElement art=Icon(TriggerIcon(template.Trigger),15);
-            if(template.Trigger>=0 && template.Trigger<3) {
-                var key=new[]{"FolderArt","ClockArt","LockArt"}[template.Trigger];
-                art=new ContentControl {Width=19,Height=19,Content="glyph",ContentTemplate=(DataTemplate)window.FindResource(key)};
-            }
-            art.Margin=new Thickness(0,0,10,0);
-            row.Children.Add(art);
-            var nameLabel=Label(template.Name,14,"#F0F0F2");
-            nameLabel.SetResourceReference(TextBlock.FontSizeProperty,"BodySize");
-            row.Children.Add(nameLabel);
-            var button=new Button { Style=(Style)window.FindResource("Nav"), Content=row, DataContext=template, ToolTip=template.Name+"  ·  Right-click for options" };
-            System.Windows.Automation.AutomationProperties.SetName(button,template.Name);
-            Action load=()=>{list.SelectedIndex=-1; Edit(template,0);};
-            button.Click+=delegate { load(); };
-            button.PreviewMouseRightButtonUp+=(s,e)=>{
-                e.Handled=true;
-                BeginMenu();
-                Row("\uE8E5","Use template",load);
-                Line();
-                Row("\uE74D","Delete template…",()=>{
-                    if(Prompt(window,"Delete template?","“"+template.Name+"” will be removed from Templates. Your saved workflows will stay intact.",PromptKind.Delete))
-                        DeleteTemplate(template);
-                });
-                DisplayMenu(template.Name);
-            };
-            panel.Children.Add(button);
-        }
-    }
-    void RestoreExamples() {
-        var next=new List<Rule>(templates);
-        for(int i=0;i<3;i++) {
-            var starter=Example(i);
-            if(!next.Exists(x=>String.Equals(x.Name,starter.Name,StringComparison.OrdinalIgnoreCase))) next.Add(starter);
-        }
-        WriteLibrary(next);
-    }
     void CombinePanel() {
         selection.Clear();
         Choice("MergeMode").SelectedIndex=0;
@@ -284,7 +208,7 @@ partial class App {
             var r=(Rule)button.DataContext;
             int n=selection.IndexOf(r);
             button.Tag=n<0 ? null:"Selected";
-            button.Content=Label((n<0 ? "＋" : (n+1).ToString())+"    "+r.Name+"   ·   "+triggers[r.Trigger],13,"#EEEEF0");
+            button.Content=Label((n<0 ? "＋" : (n+1).ToString())+"    "+r.Name+"   ·   "+triggers[r.Trigger],13,"#23231F");
             button.ToolTip=r.Name;
         }
         bool graph=selection.Any(r=>!r.IsChain());
@@ -325,21 +249,9 @@ partial class App {
         Log("Duplicated as “"+copy.Name+"” · Disabled");
     }
     void InitMenus() {
-        library=new Store(store.TemplatePath);
-        templates=File.Exists(store.TemplatePath) ? library.Load() : new List<Rule>{Example(0),Example(1),Example(2)};
-        RefreshLibrary();
         Click("Combine",CombinePanel);
         Click("Merge",Combine);
-        Click("SaveTemplate",SaveTemplate);
         Click("Options",WorkflowMenu);
-        Click("TemplateMenu",()=>{
-            BeginMenu();
-            Row("\uE74E","Save as template…",()=>NameTemplate(Read()),"","",actions.Count>0);
-            Row("\uE777","Restore starter templates",RestoreExamples);
-            Row("\uE8FD","Try If / Else example",BranchExample);
-            Row("\uE8FD","Try parallel example",ParallelExample);
-            DisplayMenu("Templates");
-        });
         list.PreviewMouseRightButtonDown+=(s,e)=>{
             var item=ItemsControl.ContainerFromElement(list,e.OriginalSource as DependencyObject) as ListBoxItem;
             if(item==null) return;
@@ -348,7 +260,6 @@ partial class App {
             BeginMenu();
             Row("\uE70F","Rename workflow…",()=>NameWorkflow(false,source));
             Row("\uE8C8","Duplicate workflow",()=>DuplicateWorkflow(source),"","Copy the saved version as a disabled workflow");
-            Row("\uE8B7","Save as template…",()=>NameTemplate(CopyWorkflow(source)));
             Row("\uE8FD","Combine with…",()=>{ CombinePanel(); selection.Add(source);RefreshSelection(); });
             Line();
             Row("\uE74D","Delete workflow…",()=>DeleteWorkflow(source));

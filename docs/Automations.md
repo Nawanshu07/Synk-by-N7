@@ -14,18 +14,18 @@ Use the pencil beside the title, **F2**, or **Rename workflow** in the sidebar�
 
 Right-click a saved workflow in **My workflows** to duplicate or delete it. **Duplicate workflow** makes an independent, disabled copy of the last saved version beside the original. **Delete workflow** asks for confirmation. Both commands act on the workflow you clicked, even when another one is open.
 
-Templates are unsaved examples. The activity button shows recent results. The sidebar pause button suspends automatic execution for this session. Closing hides the window. Double-click the tray icon to reopen or right-click to exit.
+The activity button shows recent results. The sidebar pause button suspends automatic execution for this session. Closing hides the window. Double-click the tray icon to reopen or right-click to exit.
 
 ## Connect nodes and branch
 
-Open **Templates → ••• → Try If / Else example** for a disabled draft. The schedule and unlock triggers feed a single decision. The schedule follows True and the unlock event follows False. **Test flow** lets you choose which trigger to simulate. This runs real actions, even on a disabled draft.
+**Test flow** lets you choose which trigger to simulate. This runs real actions, even on a disabled draft.
 
 - Start with **Add trigger**. Use **+ Trigger** for additional independent entry points. Drag each right-hand output dot to the input dot on the left of an action or decision. Several outputs can share an input. Each event starts its own run.
 - Click the **+** on the right edge of a trigger, action or decision to add a new branch. Drag from that same output to another card to add a parallel path. Existing connections stay in place. To run steps in sequence, connect the output of the first action to the next.
 - Drag a wire to a new destination or onto blank canvas to detach it. Click a wire to disconnect it from a menu. Drag a free input back to an output to connect in reverse. For an input with one wire, drag it to another output to change its source. Press **Esc** to cancel a drag.
 - **If / Else** checks file or folder existence, trigger type, file name or extension, running apps, USB connection state, local time, and weekday or weekend. Event-specific comparisons are false for unrelated event types. Add checks with **+ AND** or **+ OR**. AND runs first, so A OR B AND C means A OR (B AND C).
 - Green is True and coral is False. Each output can start several parallel branches or remain empty to end that path. Duplicate wires and loops are blocked.
-- Open **Templates → ••• → Try parallel example** for a disabled draft. The schedule starts a decision and a three-second timer together. A step with several incoming wires runs once after all active paths to it finish. A failed action blocks its dependent steps, including shared steps. Other branches continue.
+- A step with several incoming wires runs once after all active paths to it finish. A failed action blocks its dependent steps, including shared steps. Other branches continue.
 - Use **Arrange** to lay out the graph. Connect or remove unused nodes before enabling. Existing linear workflows load with their steps connected in their original order.
 
 ## Actions
@@ -88,10 +88,8 @@ Watches are nonrecursive. A creation event can occur before copying finishes. Fi
 
 Inter is bundled in the executable for offline use. See [Inter license](../windows/editor/assets/fonts/LICENSE.txt). No system font installation is needed.
 
-## Templates and combining workflows
+## Combining workflows
 
-- Right-click the canvas or use the toolbar's **•••** menu to save the current graph as a named template. You can also right-click a saved workflow to copy its saved version. Templates live in `templates.json` next to the rules file and never run on their own.
-- Right-click a template to use or delete it. **Templates → ••• → Restore starter templates** adds missing starters without overwriting existing names.
 - Choose **Combine workflows** and click at least two saved workflows in execution order. Click a selection again to remove it. For simple chains you can keep the first trigger and append the actions, or keep each graph and all its triggers. Branching workflows retain their graphs. The combined result is a disabled draft. Save current edits before creating the draft. Enable and save it when ready. Existing workflows keep their current state, so disable any originals you no longer want running.
 - Right-click a node to edit it or duplicate or remove an action. Escape dismisses the options menu.
 
@@ -101,5 +99,5 @@ Choose **Add trigger → Event trigger**. The builder supports folder changes, s
 
 - **USB device** listens for connect, disconnect or either. Match any USB interface, a specific Windows device interface path or a model (vendor/product). Choose an attached device or record a change. Windows may give a device without a unique serial a new identity on another port. Device IDs are filters, not proof of identity. Avoid attaching sensitive actions to a USB event.
 - **Keyboard shortcut** uses Windows RegisterHotKey with repeat suppression. Press Record event, then use Ctrl, Alt or Win plus a letter, digit or function key, optionally with Shift. Windows and other applications can reserve combinations. An enabled shortcut is global while the engine is running. Multiple workflows can share it. Pause all to release registered shortcuts.
-- **Record event** listens for one USB change or a shortcut in the focused editor. It stops after capture, Esc, loss of focus or 30 seconds. It does not record text, run a keyboard hook, or save an event history. While listening, USB and shortcut events go to the recorder instead of firing workflows. Review the result, choose Done, add actions and save the workflow. Selected device IDs and key combinations are stored locally with the workflow or template.
+- **Record event** listens for one USB change or a shortcut in the focused editor. It stops after capture, Esc, loss of focus or 30 seconds. It does not record text, run a keyboard hook, or save an event history. While listening, USB and shortcut events go to the recorder instead of firing workflows. Review the result, choose Done, add actions and save the workflow. Selected device IDs and key combinations are stored locally with the workflow.
 - The event engine shares Windows USB notifications and hotkey registrations. There is no background device scan. Scheduled rules use timers, file rules use FileSystemWatcher and unlock rules use session notifications. This version has built-in event sources, not a third-party plugin interface.

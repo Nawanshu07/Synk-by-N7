@@ -11,9 +11,9 @@ using System.Windows.Media.Imaging;
 partial class App {
     enum PromptKind { Warning, Information, Delete, Replace, Allow }
 
-    static BitmapImage LoadLogo() {
+    static BitmapImage LoadLogo(string resource = "Logo") {
         var logo=new BitmapImage();
-        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo")) {
+        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)) {
             logo.BeginInit();
             logo.CacheOption=BitmapCacheOption.OnLoad;
             logo.StreamSource=stream;
@@ -28,7 +28,6 @@ partial class App {
         switch(action) {
             case "Save": title="Couldn’t save workflow"; break;
             case "ConfirmName": title="Couldn’t rename workflow"; break;
-            case "SaveTemplate": title="Couldn’t save template"; break;
             case "Test": case "TestStart": title="Couldn’t test workflow"; break;
             case "Apply": title="Check your settings"; break;
             default: title="Couldn’t complete this action"; break;
@@ -42,7 +41,7 @@ partial class App {
     static bool Prompt(Window owner,string title,string message,PromptKind kind,string details=null) {
         Window dialog;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Prompt.xaml"))
-            dialog=(Window)XamlReader.Load(stream);
+            dialog=(Window)LoadThemedXaml(stream);
         bool confirm=kind==PromptKind.Delete || kind==PromptKind.Replace || kind==PromptKind.Allow;
         bool owned=owner!=null && owner.IsVisible;
         if(owned) {

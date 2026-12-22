@@ -252,7 +252,7 @@ class Tests {
         click("Cancel");
         click("Arrange");await System.Threading.Tasks.Task.Delay(100);
         Capture(w,"joined");
-        click("TemplateMenu");pick(2);
+        call("BranchExample",null);
         var example=read();example.Validate();
         Check(!example.Enabled && example.Entries().Count()==2,"branch example stays disabled");
         Capture(w,"example");
@@ -268,7 +268,7 @@ class Tests {
         bus.Publish(new Signal {Kind=1,Source=example});
         Check(output=="Welcome back!Time to plan your day.","event engine routes main trigger independently");
         bus.Reset();
-        click("TemplateMenu");pick(3);
+        call("ParallelExample",null);
         var demo=read();demo.Validate();
         Check(!demo.Enabled && demo.Links.Count(l=>l.From==0)==2,"disabled parallel example");
         await Task.Delay(200);
@@ -342,7 +342,7 @@ class Tests {
             await CheckMouse(w,world,call,read,click);
         }
         var frame=(Border)w.FindName("WindowFrame");
-        Check(frame.CornerRadius.TopLeft==18 && ((Border)w.FindName("Sidebar")).CornerRadius.TopLeft==17 && HasRoundedCorners(w),"restored window has rounded native corners");
+        Check(frame.CornerRadius.TopLeft==12 && ((Border)w.FindName("Sidebar")).CornerRadius.TopLeft==0 && frame.Clip is System.Windows.Media.RectangleGeometry && HasRoundedCorners(w),"restored window has rounded native corners");
         click("Maximize");
         await Task.Delay(260);
         Check(w.WindowState==WindowState.Maximized && frame.CornerRadius.TopLeft==0 && !HasRoundedCorners(w),"maximized window fills its corners");
@@ -554,8 +554,8 @@ class Tests {
         };
         var choices=rightClick(1);
         Check(choices[0].IsVisible && choices.Select(b=>System.Windows.Automation.AutomationProperties.GetName(b))
-            .SequenceEqual(new[]{"Rename workflow…","Duplicate workflow","Save as template…","Combine with…","Delete workflow…"}),
-            "workflow menu contains rename, duplicate, template, combine and delete");
+            .SequenceEqual(new[]{"Rename workflow…","Duplicate workflow","Combine with…","Delete workflow…"}),
+            "workflow menu contains rename, duplicate, combine and delete");
         ((Border)w.FindName("Flyout")).BeginAnimation(UIElement.OpacityProperty,null);
         Capture(w,"workflow-menu");
         choices[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -577,13 +577,13 @@ class Tests {
         Check(clone.Trigger==source.Trigger && clone.Target==source.Target && clone.Links.Count==source.Links.Count &&
             clone.Links!=source.Links && clone.Event!=source.Event && clone.Positions[0]!=source.Positions[0],
             "duplicate has independent nodes, links and trigger settings");
-        review("cancel-delete-copy","Delete",()=>choose(2,4));
+        review("cancel-delete-copy","Delete",()=>choose(2,3));
         Check(store.Load().Count==count+2,"cancel sidebar deletion preserves copy");
         confirmDelete=true;
-        review("delete-copy","Delete",()=>choose(2,4));
+        review("delete-copy","Delete",()=>choose(2,3));
         Check(store.Load().Count==count+1 && store.Load()[2].Name=="Second workflow copy" &&
             list.SelectedItem==selected && pending[0].Value=="unsaved edit","delete targets only the clicked copy and preserves edits");
-        review("delete-copy-again","Delete",()=>choose(2,4));
+        review("delete-copy-again","Delete",()=>choose(2,3));
         confirmDelete=false;
         click("Options");
         var rename=((StackPanel)w.FindName("Picker")).Children.OfType<Button>().First(b=>
@@ -594,17 +594,6 @@ class Tests {
         Check(title.Text=="PDF archive" && store.Load()[0].Name==title.Text,"cancel rename preserves previous name");
         review("delete-alert","Delete",()=>click("Delete"));
         Check(store.Load().Count==count && list.SelectedIndex==0,"cancel preserves workflow");
-        var first=(Rule)((Button)((StackPanel)w.FindName("TemplateList")).Children[0]).DataContext;
-        typeof(App).GetMethod("NameTemplate",flags).Invoke(app,new object[]{store.Load()[0]});
-        var field=(TextBox)w.FindName("TemplateName");
-        field.Text="";
-        review("validation-alert","OK",()=>click("SaveTemplate"));
-        Check(field.IsVisible,"validation leaves editor open");
-        field.Text=first.Name;
-        string before=File.ReadAllText(store.TemplatePath);
-        review("replace-alert","Replace",()=>click("SaveTemplate"));
-        Check(field.IsVisible && File.ReadAllText(store.TemplatePath)==before,"cancel preserves template");
-        click("Cancel");
         review("index-alert","OK",()=>typeof(App).GetMethod("ShowError",flags).Invoke(app,
             new object[]{new ArgumentOutOfRangeException("index"),"Apply"}));
     }
@@ -616,7 +605,7 @@ class Tests {
         var store = new Store(Path.Combine(dir, "rules.json"));
         typeof(App).GetField("store", flags).SetValue(app, store);
         var timer = new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(500) };
-        int step = 0, result = 1;
+        int step = 0, result = 1, beforeFileEvents = 0;
         timer.Tick += async delegate {
             var w = Application.Current.MainWindow;
             Action<string> click = id => ((Button)w.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -763,27 +752,8 @@ class Tests {
                         Check(temp.Load()[0].More[0].Value=="Second" && temp.Load()[0].Positions.Count==3,"graph persistence");
                         node(1);click("RemoveStep");
                         Check(((Rule)typeof(App).GetMethod("Read",flags).Invoke(app,null)).Target=="Second","remove and reconnect");
-                        Action<int> template=n=>((Button)((StackPanel)w.FindName("TemplateList")).Children[n]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        click("TemplateMenu");pick(0);
-                        ((TextBox)w.FindName("TemplateName")).Text="Test copy";
-                        click("SaveTemplate");
-                        var library=new Store(store.TemplatePath);
-                        Check(library.Load().Count==4,"save reusable template");
-                        template(3);
-                        Check(((TextBox)w.FindName("RuleName")).Text=="Test copy","load custom template");
-                        var firstTemplate=(Rule)((Button)((StackPanel)w.FindName("TemplateList")).Children[0]).DataContext;
-                        typeof(App).GetMethod("DeleteTemplate",flags).Invoke(app,new object[]{firstTemplate});
-                        Check(library.Load().Count==3,"delete starter template");
-                        click("TemplateMenu");pick(1);
-                        Check(library.Load().Count==4,"restore starters");
-                        template(1);
-                        Check(((ComboBox)w.FindName("Then")).SelectedIndex == 1,"unlock template");
-                        Capture(w,"unlock");
-                        template(0);
-                        Check(((TextBox)w.FindName("Time")).Text == "09:00","reminder template");
-                        click("New");click("ConfirmName");
-                        Check(!File.Exists(Path.Combine(dir, "rules.json")), "templates remain inactive");
-                        template(3);
+                        var sampleRule=(Rule)typeof(App).GetMethod("Example",flags).Invoke(app,new object[]{0});
+                        typeof(App).GetMethod("Edit",flags).Invoke(app,new object[]{sampleRule,0});
                         click("Activity");
                         var popup = (System.Windows.Controls.Primitives.Popup)w.FindName("ActivityPopup");
                         Check(popup.IsOpen, "open activity");
@@ -804,6 +774,7 @@ class Tests {
                         var rule = store.Load()[0];
                         Check(rule.Filter == "*.pdf" && rule.Enabled, "UI save and JSON reload");
                         Check(rule.Next(new DateTime(2026,1,1,10,0,0)) == new DateTime(2026,1,2,9,0,0), "next day");
+                        beforeFileEvents=log.Count;
                         File.WriteAllText(Path.Combine(dir,"ignore.txt"),"");
                         return;
                     case 1:
@@ -811,27 +782,27 @@ class Tests {
                         Check(((TextBlock)w.FindName("FolderName")).Text == Path.GetFileName(dir), "compact folder name");
                         click("Minus");click("Fit");click("Arrange");
                         Check(((Canvas)w.FindName("World")).Children.OfType<Button>().Count()==2 && ((Canvas)w.FindName("World")).Children.OfType<Border>().Count()==3,"two cards and three ports");
-                        Check(log.Count == 4,"filter");
+                        Check(log.Count == beforeFileEvents,"filter");
                         File.WriteAllText(Path.Combine(dir,"match.pdf"),"");
                         File.WriteAllText(Path.Combine(dir,"other.pdf"),"");
                         return;
                     case 2:
-                        Check(log.Count == 5 && log[0].ToString().Contains("Workflow finished"),"file trigger and burst grouping");
+                        Check(log.Count == beforeFileEvents+1 && log[0].ToString().Contains("Workflow finished"),"file trigger and burst grouping");
                         click("Pause");
                         Check(((TextBlock)w.FindName("Status")).Text == "Paused","pause");
                         File.WriteAllText(Path.Combine(dir,"paused.pdf"),"");
                         return;
                     case 3:
-                        Check(log.Count == 5,"silent while paused");
+                        Check(log.Count == beforeFileEvents+1,"silent while paused");
                         click("Pause");
                         File.Move(Path.Combine(dir,"ignore.txt"),Path.Combine(dir,"renamed.pdf"));
                         return;
                     default:
-                        Check(log.Count == 6,"resume and rename");
+                        Check(log.Count == beforeFileEvents+2,"resume and rename");
                         ((CheckBox)w.FindName("Enabled")).IsChecked = false;
                         click("Save");
                         Check(!store.Load()[0].Enabled && ((TextBlock)w.FindName("Status")).Text == "0 active","disable and resave");
-                        click("New");click("ConfirmName");((Button)((StackPanel)w.FindName("TemplateList")).Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        click("New");click("ConfirmName");typeof(App).GetMethod("Edit",flags).Invoke(app,new object[]{typeof(App).GetMethod("Example",flags).Invoke(app,new object[]{1}),0});
                         ((CheckBox)w.FindName("Enabled")).IsChecked=false;
                         click("Save");
                         click("Combine");

@@ -187,7 +187,7 @@ public class PhoneEvents extends Service {
                 if(!enabled(id,token))return;
                 if(SystemClock.elapsedRealtime()>=deadline)break;
                 Main.Reply reply=Main.request(ip,pin,token,"state","{}");
-                if(reply.status==401){main.post(()->{if(token.equals(p.getString("token","")))clear(this);});return;}
+                if(reply.status==401){last=title+"Check phone access on the PC.";return;}
                 if(reply.status!=200)continue;
                 JSONObject state=new JSONObject(reply.body),request=new JSONObject();
                 String key=rule.getString("key");
@@ -214,7 +214,7 @@ public class PhoneEvents extends Service {
                     Main.Reply result=Main.request(ip,pin,token,desktop?"mobile":"run",request.toString());
                     if(result.status==429)continue;
                     last=title+(result.status==200?"Started":new JSONObject(result.body).optString("error","Could not start"));
-                }catch(Exception e){last=title+"Start unconfirmed. Check Runs.";}
+                }catch(Exception e){last=title+"Start unconfirmed. Check the workflow in Flows.";}
                 return;
             }catch(InterruptedException e){return;}catch(Exception e){last=title+"Waiting for PC";}
         }

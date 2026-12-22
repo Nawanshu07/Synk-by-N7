@@ -16,6 +16,7 @@ const assert = (ok, msg = 'Invalid request', status = 400) => {
 const id = (s) =>
   typeof s === 'string' && /^[a-z0-9-]{1,48}$/i.test(s) && !Object.hasOwn(Object.prototype, s)
 const valid = (s, n) => typeof s === 'string' && s.length <= n
+const isCustom = n => n.kind === 'cmd' && n.value.startsWith('custom:')
 function validFlows(flows, previous = []) {
   assert(Array.isArray(flows) && flows.length <= 30, 'Keep up to 30 workflows.')
   const ids = new Set()
@@ -40,8 +41,10 @@ function validFlows(flows, previous = []) {
       )
       nodes.add(n.id)
       assert([n.x, n.y].every((x) => Number.isFinite(x) && Math.abs(x) < 100000) && valid(n.value, 500))
+      if (n.kind === 'script') assert(n.value.trim(), 'Choose a script before adding this step.')
       if (n.kind === 'browser') assert(phoneSteps(n.value), 'Invalid phone script.')
-      if (n.kind === 'cmd') assert(Object.hasOwn(commands,n.value) ||
+      if (isCustom(n)) assert(n.value.slice(7).trim() && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(n.value), 'Use one line of CMD text.')
+      else if (n.kind === 'cmd') assert(Object.hasOwn(commands,n.value) ||
         previous.find(old => old.id===f.id)?.nodes.some(old => old.id===n.id && old.kind==='cmd' && old.value===n.value),
         'Choose a current Windows action.')
       if (n.kind === 'start') assert(n.value === '' || n.value === 'mobile')
@@ -148,6 +151,14 @@ function createHub(
   const db = fs.existsSync(file)
     ? JSON.parse(fs.readFileSync(file, 'utf8'))
     : { rev: 1, flows: [starter], runs: [], scripts: [], pc: [], phone: [], power: false }
+  // Old builds saved empty script placeholders. Never silently bypass a missing step.
+  for (const flow of db.flows) {
+    const empty = new Set(flow.nodes.filter(n=>n.kind==='script' && !n.value.trim()).map(n=>n.id))
+    if (!empty.size) continue
+    flow.nodes = flow.nodes.filter(n=>!empty.has(n.id))
+    flow.edges = flow.edges.filter(([a,b])=>!empty.has(a) && !empty.has(b))
+    db.rev++
+  }
   for (const r of db.runs) if (r.status === 'Running') r.status = 'Interrupted'
   let change = 0,
     job = null
@@ -241,6 +252,11 @@ function createHub(
     } else return
     change++
   }
+  const flowKey = f => digest(JSON.stringify([
+    f.id, f.nodes.map(n=>[n.id,n.kind,n.value,n.kind==='script'?db.scripts.find(s=>s.name===n.value)?.hash:null]), f.edges
+  ]))
+  db.commandGrants ||= []
+  const approved = f => db.commandGrants.includes(flowKey(f))
   const stamp = () => session + '-' + change + '-' + (Date.now() - seen < 5500)
   const state = (pc) => ({
     session,
@@ -250,9 +266,8 @@ function createHub(
     rev: db.rev,
     author,
     flows: db.flows,
-    eventKeys: Object.fromEntries(db.flows.map(f => [f.id,digest(JSON.stringify([
-      f.id, f.nodes.map(n=>[n.id,n.kind,n.value,n.kind==='script'?db.scripts.find(s=>s.name===n.value)?.hash:null]), f.edges
-    ]))])),
+    eventKeys: Object.fromEntries(db.flows.map(f => [f.id,flowKey(f)])),
+    commandApprovals: db.flows.filter(f=>f.nodes.some(isCustom) && approved(f)).map(f=>f.id),
     mobileFlows, mobileRun,
     runs: db.runs,
     messages: pc ? db.pc : db.phone,
@@ -294,6 +309,11 @@ function createHub(
           detail = 'Started on ' + r.by
           break
         case 'cmd':
+          if (isCustom(n)) {
+            assert(approved(flow), 'Command permission changed. Review it on the PC.',403)
+            result = detail = await execute('cmd.exe', ['/d','/c',n.value.slice(7)])
+            break
+          }
           assert(Object.hasOwn(metrics,n.value) || Object.hasOwn(presets,n.value), 'Choose a Windows action.')
           result = detail = Object.hasOwn(metrics, n.value)
             ? await execute('WindowsPowerShell/v1.0/powershell.exe', [
@@ -415,6 +435,7 @@ function createHub(
         nodes: [{ id: 'direct', kind: p.action, value: p.value || '' }],
       }
     } else assert(flow.edges.length === flow.nodes.length - 1, 'Connect every node before running.')
+    if (flow.nodes.some(isCustom)) assert(approved(flow), 'Approve this workflow in Devices on your PC.',403)
     const power = flow.nodes.filter((x) => x.kind === 'power')
     if (power.length) {
       assert(
@@ -437,6 +458,7 @@ function createHub(
       time: Date.now(),
       id: crypto.randomUUID(),
       flow: flow.id,
+      flowKey: flow.id ? flowKey(flow) : undefined,
       title: flow.title,
       rev: db.rev,
       by: pc ? 'PC' : 'Phone',
@@ -470,6 +492,7 @@ function createHub(
       db.internet = !!invite.internet
       invite = null
       clearTimeout(expiry)
+      db.commandGrants = []
       db.pair = digest(token)
       db.power = false
       seen = Date.now()
@@ -529,12 +552,29 @@ function createHub(
     }
     if (name === 'save') {
       assert(p.rev === db.rev, 'Another device edited this workspace. Latest changes loaded.', 409)
-      db.flows = validFlows(p.flows, db.flows)
+      const flows = validFlows(p.flows, db.flows)
+      for (const f of flows) for (const n of f.nodes) if(n.kind==='script')
+        assert((pc && p.script?.name===n.value) || db.scripts.some(s=>s.name===n.value) || db.flows.find(old=>old.id===f.id)?.nodes.some(old=>old.id===n.id && old.kind==='script' && old.value===n.value),'Select an available script.')
+      if (p.script) {
+        assert(pc, 'Only the PC can select a local script.', 403)
+        const { file, name } = p.script
+        assert(valid(name,32) && name && name.trim() === name && flows.some(f => f.nodes.some(n => n.kind === 'script' && n.value === name)), 'Invalid script name.')
+        const hash = scriptHash(file)
+        const existing = db.scripts.find(s => s.name === name)
+        if (existing) assert(existing.file === file && existing.hash === hash, 'Name already in use. Choose another name.')
+        else {
+          assert(db.scripts.length < 30, 'Remove an unused script in Commands first.')
+          db.scripts.push({ name, file, hash })
+        }
+      }
+      db.flows = flows
+      db.commandGrants = flows.filter(approved).map(flowKey)
       db.rev++
       author = pc ? 'pc' : 'phone'
     } else if (name === 'run') launch(p, pc)
     else if (name === 'unpair') {
       mobileRun = null
+      db.commandGrants = []
       db.pair = null
       db.cmdKey = db.cmdGrant = null
       delete db.lanIp
@@ -552,7 +592,12 @@ function createHub(
       cancel()
     } else {
       assert(pc, 'Only the PC can change permissions.', 403)
-      if (name === 'cancelinvite') {
+      if (name === 'workflow-command') {
+        const flow = db.flows.find(f=>f.id === p.flow)
+        assert(flow && flow.nodes.some(isCustom) && flowKey(flow) === p.key,'Workflow changed. Review the latest command.',409)
+        db.commandGrants = db.commandGrants.filter(k=>k!==p.key)
+        if (p.allow === true) db.commandGrants.push(p.key)
+      } else if (name === 'cancelinvite') {
         assert(!db.pair && !binding)
         invite = null
         stopLan()

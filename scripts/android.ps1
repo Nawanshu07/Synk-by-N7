@@ -38,7 +38,7 @@ function Invoke-BuildTool($Executable, [string[]]$Arguments) {
 }
 
 Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "$main\res", "-o", "$build\synk-res.zip")
-Invoke-BuildTool "$tools\aapt2.exe" @("link", "-I", $android, "--manifest", "$main\AndroidManifest.xml", "--java", $generated, "--min-sdk-version", "26", "--target-sdk-version", "35", "--version-code", "18", "--version-name", "1.3.0-beta.16", "-o", "$build\resources.apk", "-A", "$build\runtime\web", "$build\synk-res.zip")
+Invoke-BuildTool "$tools\aapt2.exe" @("link", "-I", $android, "--manifest", "$main\AndroidManifest.xml", "--java", $generated, "--min-sdk-version", "26", "--target-sdk-version", "35", "--version-code", "27", "--version-name", "1.1.0", "-o", "$build\resources.apk", "-A", "$build\runtime\web", "$build\synk-res.zip")
 $sourceFiles = @(Get-ChildItem "$main",$generated -Recurse -Filter *.java | ForEach-Object FullName)
 Invoke-BuildTool "$JavaHome\bin\javac.exe" (@("--release", "8", "-classpath", "$android;$build\zxing.jar;$ssh", "-encoding","UTF-8","-d", $classes) + $sourceFiles)
 $classFiles = @(Get-ChildItem $classes -Recurse -Filter *.class | ForEach-Object FullName)

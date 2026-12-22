@@ -88,7 +88,7 @@ public partial class Rule : System.ComponentModel.INotifyPropertyChanged {
 
 public class Store {
     readonly string path;
-    public string TemplatePath { get { return Path.Combine(Path.GetDirectoryName(path),"templates.json"); } }
+    public string DirectoryPath { get { return Path.GetDirectoryName(path); } }
     public Store(string file) { path = file; }
     public List<Rule> Load() {
         return File.Exists(path) ? new JavaScriptSerializer().Deserialize<List<Rule>>(File.ReadAllText(path)) : new List<Rule>();

@@ -32,7 +32,6 @@ import {
   Undo2,
   Redo2,
   Workflow,
-  PanelLeftClose,
   PanelLeftOpen,
   Check,
   LoaderCircle,
@@ -75,16 +74,16 @@ export function Library({ add, close }) {
     <div className="library">
       <div className="row apart">
         <h3 aria-label="Synk node library">
-          <img className="wordmark" src="/synk.svg" alt="Synk" />
+          {close && window.chrome?.webview ? 'Nodes' : <img className="wordmark" src={close ? "/synk-dark.svg" : "/synk.svg"} alt="Synk" />}
         </h3>
         {close && (
           <Btn label="Collapse library" onClick={close}>
-            <PanelLeftClose />
+            Hide
           </Btn>
         )}
       </div>
       <label className="search">
-        <Search size={16} />
+        {!close && <Search size={16} />}
         <input
           value={q}
           onChange={(e) => set(e.target.value)}
@@ -108,9 +107,9 @@ export function Library({ add, close }) {
                   }}
                   onClick={() => add(k)}
                 >
-                  <Tile kind={k} />
+                  {!close && <Tile kind={k} />}
                   {kinds[k][0]}
-                  <Plus size={15} />
+                  {!close && <Plus size={15} />}
                 </button>
               ))}
             </section>
@@ -142,11 +141,11 @@ const Card = React.memo(function Card({ id, data: { node: n, vertical, stage, le
   const { append } = useContext(Actions),
     k = n.kind
   const desc =
-    { start:n.value==='mobile'?'Tap in CMD':null, cmd: commands[n.value] || ('Saved · '+n.value), wait: n.value + ' seconds', script: n.value || 'Choose a script' }[k] ||
+    { start:n.value==='mobile'?'Tap in CMD':null, cmd: commands[n.value] || (n.value.startsWith('custom:') ? n.value.slice(7) || 'Enter a command' : 'Saved · '+n.value), wait: n.value + ' seconds', script: n.value || 'Choose a script' }[k] ||
     kinds[k][2]
   return (
     <div className={'node ' + k + (selected ? ' selected' : '') + ' ' + (stage || '')}>
-      {k !== 'start' && <Handle type="target" position={vertical ? Position.Top : Position.Left} />}
+      {k !== 'start' && <Handle title="Drag to empty space to disconnect" type="target" position={vertical ? Position.Top : Position.Left} />}
       <div className="row nodebody">
         <Tile kind={k} size={20} />
         <div>
@@ -155,10 +154,9 @@ const Card = React.memo(function Card({ id, data: { node: n, vertical, stage, le
         </div>
         <StepState stage={stage} />
       </div>
-      <Handle type="source" position={vertical ? Position.Bottom : Position.Right} />
-      {leaf && (
-        <button
-          className={'nodrag addport ' + (vertical ? 'below' : '')}
+      <Handle title="Drag to connect or drop on empty space to detach a single wire" type="source" position={vertical ? Position.Bottom : Position.Right} />
+      <button
+          className={'nodrag addport ' + (leaf ? '' : 'branch ' ) + (vertical ? 'below' : '')}
           title="Add next node"
           aria-label="Add next node"
           onClick={(e) => {
@@ -168,7 +166,6 @@ const Card = React.memo(function Card({ id, data: { node: n, vertical, stage, le
         >
           <Plus size={15} />
         </button>
-      )}
     </div>
   )
 })
@@ -296,9 +293,13 @@ function Canvas({
     if (!init) return
     fit()
     first.current = false
+    let disposed = false
+    if (window.chrome?.webview) document.fonts.ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(!disposed && view.current) view.current.dataset.synkReady='true'
+    })))
     const observer = new ResizeObserver(() => fit())
     observer.observe(view.current)
-    return () => observer.disconnect()
+    return () => { disposed=true; observer.disconnect() }
   }, [init, fit, flow.id, small, flow.nodes.length])
   const stages = steps || {}
   useEffect(() => {
@@ -334,6 +335,7 @@ function Canvas({
     append = (id) => open({ type: 'add', id })
   const add = (kind, pos) => {
     const parent = rf.getNodes().find((n) => n.selected)?.id || flow.nodes.at(-1).id
+    if (kind === 'script') return addNode(flow,draft=>open({type:'edit',id:draft.nodes.at(-1).id,draft}),parent,kind,pos)
     addNode(flow, update, parent, kind, pos)
     refit()
   }
@@ -350,6 +352,15 @@ function Canvas({
     },
     data: { stage: stages[target], runId },
   }))
+  function detachOnDrop(event, state, wire) {
+    if (state.isValid || !event.target?.closest?.('.react-flow__pane') || state.toNode) return
+    const handle = state.fromHandle
+    if (!wire && !handle) return
+    const matches = flow.edges.filter(([a,b]) => wire ? b === wire.target :
+      handle.type === 'target' ? b === handle.nodeId : a === handle.nodeId)
+    if (matches.length === 1) update({...flow, edges:flow.edges.filter(edge => edge !== matches[0])})
+    else if (matches.length > 1) update(null, 'Drag the input dot of the branch to disconnect it.')
+  }
   const drop = (e) => {
     e.preventDefault()
     let k = e.dataTransfer.getData('application/x-node')
@@ -390,13 +401,16 @@ function Canvas({
               })
             }
             onEdgeClick={(e, w) => open({ type: 'edge', id: w.target })}
+            onConnectEnd={(event,state) => detachOnDrop(event,state)}
+            onReconnect={(edge,{source,target}) => connect({...flow, edges:flow.edges.filter(e => e[1] !== edge.target)},update,source,target)}
+            onReconnectEnd={(event,edge,handle,state) => detachOnDrop(event,state,edge)}
             onConnect={({ source, target }) => connect(flow, update, source, target)}
             onNodeDoubleClick={(e, n) => edit(n.id)}
             onlyRenderVisibleElements={false}
             proOptions={{ hideAttribution: true }}
             zoomOnDoubleClick={false}
           >
-            <Background color="#414043" gap={22} size={1.05} />
+            <Background color="#cbc8b8" gap={22} size={1.05} />
           </ReactFlow>
         </Actions.Provider>
         <div className="row tools island">
@@ -484,7 +498,7 @@ export function addNode(f, update, id, kind, pos) {
   const next = { ...f, nodes: [...f.nodes, n], edges: [...f.edges, [a.id, n.id]] }
   update(next, true)
 }
-function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo, eventLabel }) {
+function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo, eventLabel, rules }) {
   const ids = order(flow)
   const stepsRef = useRef(null),
     len = useRef(ids.length)
@@ -517,8 +531,14 @@ function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo, eventLabel })
             k = n.kind,
             parent = flow.edges.find((e) => e[1] === id)?.[0],
             after = flow.nodes.find((x) => x.id === parent)
+          if(k==='start') return <div className="flow-start" key={id}>
+            <strong>{eventLabel || 'Tap Run to start'}</strong>
+            {rules.map(r=><button key={r.id} onClick={()=>open({type:'event',rule:r})}>{r.label} · {r.enabled?'Manage':'Paused'}</button>)}
+            {!rules.length && ids.length>1 && window.Companion && <button onClick={()=>open({type:'event',flow:flow.id})}>Add automatic trigger</button>}
+            {ids.length===1 && <button onClick={()=>open({type:'add',id})}><Plus size={16}/>Add next node</button>}
+          </div>
           const desc =
-            { start:n.value==='mobile'?'Tap in CMD':null, cmd: commands[n.value] || ('Saved · '+n.value), wait: n.value + ' seconds', script: n.value || 'Choose a script' }[
+            { start:n.value==='mobile'?'Tap in CMD':null, cmd: commands[n.value] || (n.value.startsWith('custom:') ? n.value.slice(7) || 'Enter a command' : 'Saved · '+n.value), wait: n.value + ' seconds', script: n.value || 'Choose a script' }[
               k
             ] || kinds[k][2]
           return (
@@ -528,7 +548,7 @@ function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo, eventLabel })
               style={{ '--order': Math.min(i, 6) }}
               data-last={id === flow.nodes.at(-1).id}
             >
-              <span className={'number ' + (steps?.[id] || '')}>{String(i + 1).padStart(2, '0')}</span>
+              <span className={'number ' + (steps?.[id] || '')}>{String(i).padStart(2, '0')}</span>
               <div className={'node ' + k + ' ' + (steps?.[id] || '')}>
                 <button className="mobileedit" onClick={() => open({ type: 'edit', id })}>
                   <div className="row nodebody">
@@ -545,14 +565,14 @@ function Mobile({ flow, open, steps, undo, redo, canUndo, canRedo, eventLabel })
                 </Btn>
               </div>
               {i > 0 && (
-                <button className="mparent" onClick={() => open({ type: 'edit', id })}>
+                <button className="mparent" onClick={() => open({ type: 'edge', id })}>
                   {after ? (
                     <>
                       <Cable size={13} />
-                      After {String(ids.indexOf(parent) + 1).padStart(2, '0')} · {kinds[after.kind][0]}
+                      {after.kind==='start' ? (i===1?'First action':'Branch from start') : 'After step '+ids.indexOf(parent)+' · '+kinds[after.kind][0]}
                     </>
                   ) : (
-                    'Disconnected · choose parent'
+                    'Disconnected · tap to connect'
                   )}
                 </button>
               )}

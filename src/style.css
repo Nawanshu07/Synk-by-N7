@@ -996,7 +996,6 @@ details .output {
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(#414043 1px, transparent 1px) 0 0 / 19px 19px,
     var(--canvas);
 }
 .mbar {

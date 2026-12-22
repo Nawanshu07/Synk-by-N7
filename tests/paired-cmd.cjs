@@ -90,16 +90,25 @@ async function test() {
     await phone('cmdchallenge', {}, 403)
     await pc('cmdaccess', { id: 'stale', allow: true }, 403)
     await pc('cmdaccess', { id, allow: true })
-    const sign = async (k) => ({
+    const sign = async (k, line) => ({
       signature: crypto
         .sign(
           'sha256',
-          Buffer.from('Synk CMD v1:' + (await phone('cmdchallenge')).challenge),
+          Buffer.from('Synk CMD v1:' + (await phone('cmdchallenge',{line})).challenge),
           k.privateKey,
         )
         .toString('base64'),
     })
     await phone('cmdopen', await sign(key()), 403)
+    const once=await sign(device,'echo Synk quick test')
+    const quick=await phone('cmdonce',once)
+    assert.equal(quick.ok,true)
+    assert.equal(quick.output,'Synk quick test')
+    assert.equal((await pc('state')).cmd.active,false)
+    await phone('cmdonce',once,403)
+    await phone('cmdonce',await sign(device),403)
+    await phone('cmdopen',await sign(device,'ver'),403)
+    console.log('PASS single command, signed approval and no PTY session')
     const proof = await sign(device)
     const session = await phone('cmdopen', proof)
     await phone('cmdopen', proof, 403)

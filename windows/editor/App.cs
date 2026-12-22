@@ -105,10 +105,8 @@ partial class App {
         list.SelectedIndex = -1;
         Edit(Example(index),index);
     }
-    void Edit(Rule r, int template) {
-        foreach (Button b in Get<StackPanel>("TemplateList").Children)
-            b.Tag = ReferenceEquals(r,b.DataContext) ? "Selected" : null;
-        Show("Delete", template < 0);
+    void Edit(Rule r, int draftMode) {
+        Show("Delete", draftMode < 0);
         Get<TextBlock>("Feedback").Text = "";
 
 
@@ -121,7 +119,7 @@ partial class App {
         Box("Target").Text = r.Target;
         Get<CheckBox>("Enabled").IsChecked = r.Enabled;
         Layout();
-        LoadGraph(r,template==3);
+        LoadGraph(r,draftMode==3);
     }
     Rule ReadFields() {
         return new Rule { Name=Box("RuleName").Text.Trim(), Folder=Box("Folder").Text.Trim(),
@@ -186,7 +184,9 @@ partial class App {
         var radius=System.Windows.Shell.WindowChrome.GetWindowChrome(window).CornerRadius;
         double inner=full?0:Math.Max(0,radius.TopLeft-1);
         Get<Border>("WindowFrame").CornerRadius=full?new CornerRadius(0):radius;
-        Get<Border>("Sidebar").CornerRadius=new CornerRadius(inner,0,0,inner);
+        Get<Border>("Sidebar").CornerRadius=new CornerRadius(0);
+        var frame=Get<Border>("WindowFrame");
+        if(frame.ActualWidth>0 && frame.ActualHeight>0) frame.Clip=new System.Windows.Media.RectangleGeometry(new Rect(0,0,frame.ActualWidth,frame.ActualHeight),full?0:radius.TopLeft,full?0:radius.TopLeft);
         Get<Button>("Maximize").Content=full?"\uE923":"\uE922";
     }
     void Start() {
@@ -195,15 +195,18 @@ partial class App {
 #endif
         rules = store.Load();
         var app = new Application();
+        InitTheme();
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
-            window = (Window)XamlReader.Load(stream);
+            window = (Window)LoadThemedXaml(stream);
         window.FontFamily = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"), "./assets/fonts/#Inter Text");
-        Get<Image>("Brand").Source = window.Icon = LoadLogo();
+        window.Icon = LoadLogo();
+        Get<Image>("Brand").Source = LoadLogo("Wordmark");
         Click("Close", () => window.Hide());
         Click("Minimize", () => window.WindowState = WindowState.Minimized);
         Click("Maximize", () => window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
         UpdateWindowFrame();
         window.StateChanged += delegate { UpdateWindowFrame(); };
+        window.SizeChanged += delegate { UpdateWindowFrame(); };
         InitAppearance();
         InitBuilder();
         InitGraph();
@@ -285,5 +288,6 @@ partial class App {
             if (!first) { Prompt(null,"Synk is already running","Double-click the Synk icon in the system tray to open the editor.",PromptKind.Information); return; }
             try { new App().Start(); } catch (Exception ex) { Prompt(null,"Couldn’t start Synk",ex.Message,PromptKind.Warning,ex.ToString()); }
         }
+        if(restartForTheme) System.Diagnostics.Process.Start(Assembly.GetExecutingAssembly().Location);
     }
 }

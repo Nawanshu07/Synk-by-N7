@@ -15,6 +15,7 @@ partial class App {
         public int Width=DefaultSidebar;
         public int Size=1;
         public string Family="Inter";
+        public string Theme="System";
     }
     Appearance appearance=new Appearance();
     FontFamily inter;
@@ -27,11 +28,20 @@ partial class App {
         sidebarColumn=Get<ColumnDefinition>("SidebarColumn");
         fontPopup=Get<Popup>("FontPopup");
 #if EDITOR_TESTS
-        appearanceFile=Path.Combine(Path.GetDirectoryName(store.TemplatePath),"appearance.json");
+        appearanceFile=Path.Combine(store.DirectoryPath,"appearance.json");
 #else
         appearanceFile=Path.Combine(profile,"appearance.json");
 #endif
         LoadAppearance();
+        var theme=Get<ComboBox>("ThemeChoice");
+        theme.SelectedIndex=Array.IndexOf(themeNames,appearance.Theme);
+        if(theme.SelectedIndex<0) theme.SelectedIndex=0;
+        Click("ApplyTheme",()=>{
+            string selected=themeNames[theme.SelectedIndex<0?0:theme.SelectedIndex];
+            if(selected==appearance.Theme) return;
+            if(!Prompt(window,"Apply appearance?","Synk will restart. Save your workflow edits before changing the theme.",PromptKind.Allow)) return;
+            appearance.Theme=selected; SaveAppearance(); restartForTheme=true; quitting=true; window.Close();
+        });
         var grip=Get<GridSplitter>("SidebarGrip");
         grip.DragCompleted+=(s,e)=>{if(!e.Canceled) RememberWidth();};
         grip.PreviewMouseDoubleClick+=(s,e)=>{e.Handled=true;ResetWidth();};
@@ -40,7 +50,7 @@ partial class App {
         };
         grip.KeyUp+=(s,e)=>{if(e.Key==Key.Left || e.Key==Key.Right) RememberWidth();};
         window.SizeChanged+=delegate {FitSidebar();};
-        Get<Border>("Sidebar").SizeChanged+=delegate {CompactToolbar();};
+        Get<Border>("Sidebar").SizeChanged+=delegate {CompactToolbar();if(phoneOpen)ApplyWebType();};
         Click("Typography",()=>{
             fontPopup.IsOpen=true;
             Get<StackPanel>("FontChoices").Children[Array.IndexOf(families,appearance.Family)].Focus();
@@ -51,11 +61,11 @@ partial class App {
         Click("ResetType",()=>{appearance.Family="Inter";appearance.Size=1;UpdateType(true);});
         foreach(string family in families) {
             var row=new DockPanel();
-            var tick=Label("\uE73E",12,"#FFA078");
+            var tick=Label("\uE73E",12,"#01554A");
             tick.FontFamily=new FontFamily("Segoe MDL2 Assets");
             DockPanel.SetDock(tick,Dock.Right);
             row.Children.Add(tick);
-            var sample=Label(family,16,"#F6F6F8");
+            var sample=Label(family,16,"#23231F");
             sample.FontFamily=Face(family);
             row.Children.Add(sample);
             var option=new Button {Style=(Style)window.FindResource("Nav"),Content=row,Tag=family,Height=37};
@@ -78,6 +88,7 @@ partial class App {
             if(!File.Exists(appearanceFile)) return;
             var saved=new JavaScriptSerializer().Deserialize<Appearance>(File.ReadAllText(appearanceFile));
             if(saved==null) return;
+            if(Array.IndexOf(themeNames,saved.Theme)<0) saved.Theme="System";
             saved.Width=Math.Max(202,Math.Min(440,saved.Width));
             saved.Size=Math.Max(0,Math.Min(2,saved.Size));
             if(Array.IndexOf(families,saved.Family)<0) saved.Family="Inter";
@@ -105,11 +116,11 @@ partial class App {
     void FitSidebar() {
         var width=window.ActualWidth>0?window.ActualWidth:window.Width;
         sidebarColumn.MaxWidth=Math.Max(202,Math.Min(440,width-510));
-        Get<ScrollViewer>("TemplateScroll").MaxHeight=window.ActualHeight>0 && window.ActualHeight<595 ? 78 : 152;
         CompactToolbar();
     }
     void CompactToolbar() {
-        var wide=window.ActualWidth-sidebarColumn.ActualWidth>=620;
+        var wide=window.ActualWidth-sidebarColumn.ActualWidth>=740;
+        Show("SharedHelp",window.ActualWidth-sidebarColumn.ActualWidth>=590);
         Show("RunCaption",wide);
         Show("ActivityCaption",wide);
         Get<Button>("Combine").Content=wide?"Combine workflows":"Combine";
@@ -122,18 +133,18 @@ partial class App {
         window.FontFamily=Face(appearance.Family);
         window.FontSize=14+delta;
         window.Resources["BodySize"]=14+delta;
-        window.Resources["TitleSize"]=23+2*delta;
+        window.Resources["TitleSize"]=28+2*delta;
         window.Resources["DetailSize"]=12.5+delta;
         window.Resources["NodeSize"]=14.5+delta;
         foreach(Button b in Get<StackPanel>("FontChoices").Children) {
             bool selected=(string)b.Tag==appearance.Family;
-            b.Background=selected?Paint("#51342B"):Brushes.Transparent;
+            b.Background=selected?Paint("#EAD5FF"):Brushes.Transparent;
             ((DockPanel)b.Content).Children[0].Visibility=selected?Visibility.Visible:Visibility.Hidden;
         }
         foreach(Button b in Get<UniformGrid>("SizeChoices").Children) {
             bool selected=(string)b.Tag==sizes[appearance.Size];
-            b.Background=Paint(selected?"#FF865D":"#414147");
-            b.Foreground=Paint(selected?"#24150F":"#EEEEF2");
+            b.Background=Paint(selected?"#F48E71":"#EEECE0");
+            b.Foreground=Paint(selected?"#24150F":"#23231F");
             b.FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
         }
         CompactToolbar();
@@ -144,9 +155,10 @@ partial class App {
         try {
             // Values are restricted to the installed font choices and bounded dimensions above.
             await view.CoreWebView2.ExecuteScriptAsync(
+                "window.synkNativeTheme="+new JavaScriptSerializer().Serialize(darkTheme ? "dark" : "light")+";window.dispatchEvent(new Event(\'synk-native-theme\'));"+
                 "document.documentElement.style.fontFamily='\""+appearance.Family+"\", sans-serif';"+
                 "document.documentElement.style.fontSize='"+(13+appearance.Size)+"px';"+
-                "document.documentElement.style.setProperty('--synk-sidebar','"+appearance.Width+"px');");
+                "document.documentElement.style.setProperty('--synk-sidebar','"+(int)sidebarColumn.ActualWidth+"px');");
         } catch(InvalidOperationException) { } // The editor may have closed during navigation.
     }
 }

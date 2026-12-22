@@ -32,12 +32,25 @@ public class Main extends Activity {
   super.onCreate(b);
   prefs=getSharedPreferences("hub",MODE_PRIVATE);
   ip=prefs.getString("ip","");pin=prefs.getString("pin","");token=prefs.getString("token","");
-  getWindow().setStatusBarColor(0xff16161c);
-  getWindow().setNavigationBarColor(0xff16161c);
+  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  getWindow().setStatusBarColor(0xfffffef0);
+  getWindow().setNavigationBarColor(0xfffffef0);
   if(token.isEmpty())home("");else editor();
  }
+ FrameLayout frame;
+ void themeBars(boolean dark){
+  runOnUiThread(()->{
+   int color=dark?0xff1b2421:0xfffffef0;
+   View decor=getWindow().getDecorView();
+   int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+   decor.setSystemUiVisibility(dark ? decor.getSystemUiVisibility() & ~flags : decor.getSystemUiVisibility() | flags);
+   getWindow().setStatusBarColor(color);
+   getWindow().setNavigationBarColor(color);
+   if(frame!=null)frame.setBackgroundColor(color);
+  });
+ }
  void display(View view){
-  FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(0xff16161c);
+  frame=new FrameLayout(this);frame.setBackgroundColor(0xfffffef0);
   frame.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   frame.addView(view);setContentView(frame);
  }
@@ -66,6 +79,7 @@ public class Main extends Activity {
   openScreen(welcome);
  }
  public class PairBridge {
+  @JavascriptInterface public void appearance(boolean dark){themeBars(dark);}
   final String error;
   PairBridge(String s){error=s;}
   @JavascriptInterface public String message(){return error;}
@@ -277,6 +291,7 @@ public class Main extends Activity {
   }finally{con.disconnect();}
  }
  public class Bridge{
+  @JavascriptInterface public void appearance(boolean dark){themeBars(dark);}
   @JavascriptInterface public String pairCode(){String code=pairedCode;pairedCode="";return code;}
   @JavascriptInterface public String events(){return PhoneEvents.status(Main.this,false);}
   @JavascriptInterface public String wifiName(){return PhoneEvents.wifi(Main.this);}
@@ -310,7 +325,7 @@ public class Main extends Activity {
     // User-enabled event rules go through PhoneEvents separately.
     if(!foreground && action.equals("state"))r=new Reply(200,"{\"unchanged\":true}");
     else try{r=request(ip,pin,session,action,body);}catch(Exception e){r=new Reply(503,"{\"error\":\"Hub unreachable. Check the PC and network.\"}");}
-    if(r.status==401 || (action.equals("unpair") && r.status==200))runOnUiThread(()->{
+    if(action.equals("unpair") && r.status==200)runOnUiThread(()->{
      if(!session.equals(token))return;
      if(terminal!=null)terminal.close();TerminalLogin.forget(prefs);PhoneEvents.clear(Main.this);
     });
@@ -324,12 +339,12 @@ public class Main extends Activity {
   display(screen);
   FrameLayout host=(FrameLayout)screen.getParent();
   FrameLayout splash=new FrameLayout(this);
-  splash.setBackgroundColor(0xff16161c);
+  splash.setBackgroundColor(0xfffffef0);
   splash.setClickable(true);
   ImageView mark=new ImageView(this);
   mark.setImageResource(R.drawable.synk_word);
   mark.setContentDescription("Opening Synk");
-  splash.addView(mark,new FrameLayout.LayoutParams(dp(116),dp(43),Gravity.CENTER));
+  splash.addView(mark,new FrameLayout.LayoutParams(dp(116),dp(54),Gravity.CENTER));
   host.addView(splash);
   screen.setTag(splash);
   mark.setAlpha(.55f);
@@ -338,7 +353,7 @@ public class Main extends Activity {
  }
  WebView localView(){
   WebView web=new WebView(this);
-  web.setBackgroundColor(0xff16161c);
+  web.setBackgroundColor(0xfffffef0);
   web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
   web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
   web.setWebViewClient(new WebViewClient(){

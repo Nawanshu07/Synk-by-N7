@@ -121,7 +121,7 @@ export function TerminalPage({ api, close, lost, cmd, preset }) {
     if (!bridge) return
     const t = new Terminal({
       theme: {
-        background: '#121215',
+        background: '#142421',
         foreground: '#f2f2f5',
         cursor: '#ff936c',
         selectionBackground: '#5b4038',
@@ -253,7 +253,7 @@ export function TerminalPage({ api, close, lost, cmd, preset }) {
             {cmd
               ? available
                 ? 'Commands run as the current Synk user on your PC.'
-                : 'Open Phone & devices → Devices on the PC and select Approve CMD.'
+                : 'Open Devices on the PC and select Approve CMD.'
               : !bridge
                 ? 'Pair the Android app to use the interactive terminal. Use the paired Android app to run commands.'
                 : lost
@@ -263,7 +263,7 @@ export function TerminalPage({ api, close, lost, cmd, preset }) {
                     : info.error
                       ? 'Install the latest Windows build, then check again.'
                       : !available
-                        ? 'On your PC, open Synk → Phone & devices → Devices → Android terminal for setup.'
+                        ? 'On your PC, open Synk → Devices → Android terminal for setup.'
                         : remembered
                           ? 'Use the Windows sign-in saved on this phone. Commands run directly on the paired PC.'
                           : 'Sign in once and select “Remember on this phone” to reconnect without typing your password.'}

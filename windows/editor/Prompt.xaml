@@ -2,14 +2,14 @@
     WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
     Width="408" SizeToContent="Height" ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
     UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale"
-    Foreground="#F6F6F8" FontSize="13" KeyboardNavigation.TabNavigation="Cycle">
+    Foreground="#23231F" FontSize="13" KeyboardNavigation.TabNavigation="Cycle">
  <Window.Resources>
   <Style TargetType="Button">
    <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Height" Value="35"/>
+   <Setter Property="Height" Value="40"/>
    <Setter Property="FontWeight" Value="Medium"/>
-   <Setter Property="Foreground" Value="White"/>
-   <Setter Property="Background" Value="#414146"/>
+   <Setter Property="Foreground" Value="#23231F"/>
+   <Setter Property="Background" Value="#EAD5FF"/>
    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template">
     <Setter.Value>
@@ -17,7 +17,7 @@
       <Grid>
        <Border Background="{TemplateBinding Background}" CornerRadius="9"/>
        <Border Name="Hover" CornerRadius="9" Background="White" Opacity="0"/>
-       <Border Name="FocusRing" CornerRadius="11" Margin="-3" BorderThickness="1.5" BorderBrush="#FF9467" Visibility="Collapsed"/>
+       <Border Name="FocusRing" CornerRadius="11" Margin="-3" BorderThickness="1.5" BorderBrush="#064E48" Visibility="Collapsed"/>
        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Grid>
       <ControlTemplate.Triggers>
@@ -31,29 +31,29 @@
   </Style>
  </Window.Resources>
  <Grid Margin="24" Name="Surface">
-  <Border CornerRadius="20" Background="#28282C">
-   <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity=".48"/></Border.Effect>
+  <Border CornerRadius="20" Background="#FFFEEF">
+   <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity=".24"/></Border.Effect>
   </Border>
-  <Border CornerRadius="20" BorderThickness="1" BorderBrush="#505055" Padding="21,23,21,21">
+  <Border CornerRadius="20" BorderThickness="1" BorderBrush="#36382F" Padding="21,23,21,21">
    <StackPanel>
     <Grid Width="52" Height="52" HorizontalAlignment="Center" Margin="0,0,0,16">
      <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality"/>
-     <Border Name="Badge" Background="#FFBF59" BorderThickness="2" BorderBrush="#28282C"
+     <Border Name="Badge" Background="#FFBF59" BorderThickness="2" BorderBrush="#FFFEEF"
          CornerRadius="14" Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-7,-3">
       <Path Name="Symbol" Data="M7,2 L7,8 M7,12 L7,12.2" Stroke="#332311" StrokeThickness="2.4"
           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
           Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Border>
     </Grid>
-    <TextBlock Name="Heading" TextAlignment="Center" FontWeight="SemiBold" FontSize="17" TextWrapping="Wrap"/>
+    <TextBlock Name="Heading" TextAlignment="Center" FontFamily="Georgia" FontSize="24" TextWrapping="Wrap"/>
     <ScrollViewer MaxHeight="150" Margin="2,8,2,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-     <TextBlock Name="Message" TextAlignment="Center" TextWrapping="Wrap" Foreground="#CDCDD3" LineHeight="19"/>
+     <TextBlock Name="Message" TextAlignment="Center" TextWrapping="Wrap" Foreground="#53544A" LineHeight="19"/>
     </ScrollViewer>
-    <Expander Name="Details" Visibility="Collapsed" Header="Technical details" Foreground="#C2C4CD" Margin="0,15,0,0">
+    <Expander Name="Details" Visibility="Collapsed" Header="Technical details" Foreground="#364A47" Margin="0,15,0,0">
      <Expander.Template>
       <ControlTemplate TargetType="Expander">
        <StackPanel>
-        <ToggleButton HorizontalAlignment="Left" Content="{TemplateBinding Header}" Cursor="Hand" Foreground="#C5C7CF"
+        <ToggleButton HorizontalAlignment="Left" Content="{TemplateBinding Header}" Cursor="Hand" Foreground="#364A47"
             IsChecked="{Binding IsExpanded,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
          <ToggleButton.Template>
           <ControlTemplate TargetType="ToggleButton">
@@ -68,7 +68,7 @@
             <Trigger Property="IsChecked" Value="True">
              <Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
             </Trigger>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#23231F"/></Trigger>
            </ControlTemplate.Triggers>
           </ControlTemplate>
          </ToggleButton.Template>
@@ -81,12 +81,12 @@
       </ControlTemplate>
      </Expander.Template>
      <TextBox Name="Diagnostic" VerticalScrollBarVisibility="Auto" MaxHeight="115" Margin="0,8,0,0" Padding="9"
-       TextWrapping="Wrap" IsReadOnly="True" Foreground="#D2D3DC" CaretBrush="White" Background="#1B1B1E"
+       TextWrapping="Wrap" IsReadOnly="True" Foreground="#233A34" CaretBrush="#23231F" Background="#E9EBDD"
        BorderThickness="0" FontFamily="Consolas" FontSize="12"/>
     </Expander>
     <UniformGrid Rows="1" Margin="0,23,0,0">
      <Button Name="CancelPrompt" Content="Cancel" Margin="0,0,5,0" IsCancel="True" IsDefault="True"/>
-     <Button Name="Accept" Background="#FF7145" Foreground="#28140D" Margin="5,0,0,0"/>
+     <Button Name="Accept" Background="#F48E71" Foreground="#23231F" Margin="5,0,0,0"/>
     </UniformGrid>
    </StackPanel>
   </Border>

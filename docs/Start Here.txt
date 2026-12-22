@@ -6,12 +6,13 @@ WINDOWS
 3. Choose New workflow to create a Windows automation.
    Existing TriggerN7 rules are copied once, disabled. Stop the old rules
    before enabling the copies. Closing Synk keeps it running in the tray.
-4. Open Phone & devices for pairing, shared workflows and quick commands.
+4. Open Devices to pair a phone or manage access.
+   Open Shared workflows to edit phone workflows and use quick commands.
    Use a Notification step with Also send to paired phone to forward alerts.
 
 APPEARANCE
 Drag the right edge of the sidebar to resize it. Double-click it to reset.
-Choose Aa next to Synk to change the typeface and text size.
+Choose the settings gear next to Synk for theme, typeface and text size.
 Synk saves these settings on this PC.
 
 ANDROID (optional)
@@ -19,7 +20,7 @@ ANDROID (optional)
    Use the standalone APK for the latest phone UI and scanner.
 2. Keep the PC awake and Synk running. Internet works over mobile data
    or Wi-Fi without a VPN. Update both apps before pairing.
-3. On Windows, open Phone & devices > Devices. Choose Internet for remote
+3. On Windows, open Devices. Choose Internet for remote
    access or Same Wi-Fi for local use. Choose Show Android QR.
    Disconnect any old pairing first. Wait for the QR to appear.
 4. On Android, open Synk and tap Scan QR code. Scan within two minutes.
@@ -45,8 +46,10 @@ PHONE AUTOMATIONS
    after restarting the phone or if Android stops the monitor.
 5. If a workflow changes, review it and select it again in trigger settings.
 
-For a manual button, choose CMD > Add shortcut. Choose an action or an
-approved PC script. Tap Save shortcut. Edit adds steps to the workflow.
+For a custom trigger, choose Custom command, name the workflow and enter
+one line of CMD text. Save it, then approve it under Devices on
+your PC. The next matching event can run it automatically. Editing the
+steps requires approval again. Keep passwords out of shared commands.
 
 CREATE A WINDOWS AUTOMATION
 1. Select New workflow. Name it and choose Mobile trigger under
@@ -62,7 +65,10 @@ DIRECT TERMINAL (Android)
 2. Compare the code on the phone with the one in Devices on the PC.
    If both match, click Approve CMD. This grants full command access as the
    Windows user running Synk, including file changes and shutdown.
-3. On Android choose CMD > Open terminal > Connect to PC.
+3. Under CMD > My commands, tap Run for a saved single-line command.
+   Output appears below it. Use the three dots on the left to edit or delete.
+   For interactive commands or tasks over eight seconds, choose Open terminal
+   and connect to the PC.
    No Windows username, password or OpenSSH installation is needed.
 4. Keep Synk running. Devices > Revoke CMD closes the session and blocks new
    ones. Disconnect phone removes the pairing. Programs started may continue.

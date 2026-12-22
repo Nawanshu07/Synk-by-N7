@@ -22,7 +22,9 @@ import {
   LoaderCircle,
 } from 'lucide-react'
 
-import { makeNode, tools } from './model'
+import { makeNode, commands, kinds } from './model'
+import { read as savedCommands } from './SavedCommands'
+import { order } from './Editor'
 
 export function removeTriggers(flow) {
   const rules = status().rules
@@ -36,16 +38,8 @@ const events = {
   join: ['Join Wi-Fi', Wifi],
   leave: ['Leave Wi-Fi', WifiOff],
 }
-const steps = {
-  cmd: SquareTerminal,
-  phone: Smartphone,
-  log: FileText,
-  desktop: Monitor,
-  script: FileCode2,
-  wait: Timer,
-  power: Power,
-  buzz: Vibrate,
-  browser: Smartphone,
+function needsApproval(data,f) {
+  return f?.nodes.some(n=>n.kind==='cmd' && n.value.startsWith('custom:')) && !data.commandApprovals?.includes(f.id)
 }
 function status() {
   try {
@@ -54,6 +48,9 @@ function status() {
   } catch {}
   return { rules: [] }
 }
+export function phoneRules(id) {
+  return status().rules.filter(r=>!r.desktop && r.flow===id).map(r=>({...r,label:events[r.event][0]+(r.ssid?' · '+r.ssid:'')}))
+}
 function targets(data) {
   return [
     ...data.flows.map((f) => ({
@@ -61,17 +58,22 @@ function targets(data) {
       key: data.eventKeys?.[f.id],
       name: f.title,
       desktop: false,
+      pending: needsApproval(data,f),
       blocked:
         f.nodes.length < 2 || f.nodes.length !== f.edges.length + 1
           ? 'Connect at least one action in the graph.'
           : f.nodes.some((n) => ['power', 'browser', 'buzz'].includes(n.kind))
-            ? 'Choose a workflow without shutdown or interactive phone steps.'
+            ? 'Tap Run instead. Shutdown needs confirmation. Vibration and phone scripts need Synk open on the phone.'
             : f.nodes.some((n) => n.kind === 'script' && !data.scripts.includes(n.value))
               ? 'Approve the selected script on your PC first.'
               : '',
     })),
     ...data.mobileFlows.map((f) => ({ flow: f.key, key: f.key, name: f.name, desktop: true })),
   ]
+}
+export function currentRun(data,flow) {
+  if (!flow || flow.nodes.some(n=>n.kind==='script' && !data.scripts.includes(n.value))) return null
+  return data.runs.find(r=>r.flow===flow.id && (r.flowKey ? r.flowKey===data.eventKeys?.[flow.id] : r.rev===data.rev))
 }
 export function FlowHome({ data, select, show, launch, call, disabled, lost, editingEvent }) {
   const [info, sync] = useState(status)
@@ -99,7 +101,7 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
         </button>
       </div>
       <div className="home-title">
-        <h2>Flows</h2>
+        <h2>My <em>flows</em></h2>
         <button className="primary" onClick={() => show({ type: 'create' })}>
           <Plus size={17} />
           New workflow
@@ -111,12 +113,12 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
         </button>}
         {options.map((item, i) => {
           const f = item.desktop ? data.mobileFlows[i - data.flows.length] : data.flows[i]
-          const run = data.runs.find((r) => r.flow === item.flow)
+          const run = !item.desktop && currentRun(data,f)
           const Icon = item.desktop ? Monitor : Workflow
           const working = item.desktop
             ? data.mobileRun?.running && data.mobileRun.name === item.name
             : run?.status === 'Running'
-          const actions = item.desktop ? [] : f.nodes.slice(1)
+
           return (
             <div
               className={
@@ -139,7 +141,7 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
                   <small>
                     {item.desktop
                       ? 'Windows workflow'
-                      : (f.nodes.length === 1
+                      : item.pending ? 'Approve on PC · Devices' : (f.nodes.length === 1
                           ? 'Add an action'
                           : f.nodes.length - 1 + (f.nodes.length === 2 ? ' action' : ' actions')) +
                         (run ? ' · ' + run.status : '')}
@@ -151,7 +153,7 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
                 aria-label={'Run ' + item.name}
                 disabled={
                   disabled ||
-                  (item.desktop ? data.mobileRun?.running : running || f.nodes.length === 1)
+                  item.pending || (item.desktop ? data.mobileRun?.running : running || f.nodes.length === 1)
                 }
                 onClick={() => (item.desktop ? call('mobile', { id: f.id }) : launch({ flow: f.id }))}
               >
@@ -166,34 +168,7 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
                 disabled={disabled || running} onClick={() => show({type:'remove', flow:f.id})}>
                 <Trash2 size={17}/>
               </button>}
-              {actions.length > 0 && (
-                <button
-                  className="action-strip"
-                  aria-label={'View actions in ' + item.name}
-                  onClick={() => openGraph({ ...item, id: f.id })}
-                >
-                  {actions.slice(0, 5).map((n) => {
-                    const Symbol = steps[n.kind] || Zap
-                    return (
-                      <i
-                        key={n.id}
-                        className={
-                          'kind-' +
-                          n.kind +
-                          ' ' +
-                          (run?.rev === data.rev ? run?.steps?.[n.id] || '' : '')
-                        }
-                      >
-                        <Symbol size={16} />
-                      </i>
-                    )
-                  })}
-                  {actions.length > 5 && <small>+{actions.length - 5}</small>}
-                  <span>
-                    View steps <ChevronRight size={14} />
-                  </span>
-                </button>
-              )}
+
             </div>
           )
         })}
@@ -217,7 +192,7 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
           </i>
           <span>
             Run automatically
-            <small>Trigger a flow with a charger or Wi‑Fi connection.</small>
+            <small>Connect a charger or join a Wi‑Fi network.</small>
           </span>
           <ChevronRight size={18} />
         </button>
@@ -228,7 +203,7 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
           const edit = () => show({ type: 'event', rule: r })
           const state = !r.enabled
             ? 'Paused'
-            : !target
+            : target?.pending ? 'Approve on PC' : !target
               ? 'Review'
               : r.ssid && (!info.permission || !info.location)
                 ? 'Location off'
@@ -311,20 +286,27 @@ export function PCGraph({ data, modal }) {
   )
 }
 
-export function EventForm({ data, rule, done, store, saving }) {
+export function EventForm({ data, rule, flow, done, store, saving }) {
   const [info, sync] = useState(status)
   const [event, choose] = useState(rule?.event || 'plug')
   const [ssid, setSSID] = useState(rule?.ssid || '')
   const options = targets(data)
-  const [key, setKey] = useState(rule?.key || '')
+  const [key, setKey] = useState(rule?.key || options.find(t=>t.flow===flow && !t.blocked)?.key || '')
+  const [line, type] = useState('')
+  const custom = key === 'custom'
+  const saved = savedCommands() || []
   const [error, warn] = useState('')
   const wifi = ['join', 'leave'].includes(event)
   const target = options.find((t) => t.key && t.key === key)
   const [name, rename] = useState('')
-  const action = key.startsWith('cmd:') ? tools[key.slice(4)] : null
   const script = key.startsWith('script:') && data.scripts.includes(key.slice(7)) ? key.slice(7) : ''
-  const label = action?.[0] || script
-  const ready = label || (target && !target.blocked)
+  const label = custom ? name.trim() || 'Custom command' : script
+  const ready = custom ? !!(line.trim() && name.trim() && line.length <= 493) : script || (target && !target.blocked)
+  const selectedFlow = data.flows.find(f=>f.id===target?.flow)
+  const sequence = selectedFlow ? order(selectedFlow).slice(1).map(id=>{
+    const n=selectedFlow.nodes.find(n=>n.id===id)
+    return n.kind==='cmd' ? commands[n.value] || n.value.replace(/^custom:/,'') : n.kind==='script' ? n.value : n.kind==='wait' ? 'Wait '+n.value+' seconds' : kinds[n.kind][0]
+  }) : []
   const summary = ['When I plug in my phone', 'When I unplug my phone', 'When I join ', 'When I leave '][Object.keys(events).indexOf(event)] + (wifi ? ssid || 'Wi-Fi' : '')
   useEffect(() => {
     if (!wifi) return
@@ -346,6 +328,7 @@ export function EventForm({ data, rule, done, store, saving }) {
     if (mode === 'pause') list.push({ ...rule, enabled: false })
     if (mode === 'enable') {
       if (!ready) return warn('Choose a PC action or workflow.')
+      if (custom && !data.commandApprovals) return warn('Install Synk Beta 21 or newer on your PC first.')
       if (list.some((r) => r.event === event && r.key === key && r.ssid === (wifi ? ssid : '')))
         return warn('This trigger already exists.')
       if (list.length >= 30) return warn('You can save up to 30 triggers.')
@@ -354,8 +337,8 @@ export function EventForm({ data, rule, done, store, saving }) {
         const id = crypto.randomUUID()
         const title = (name.trim() || label).slice(0,55)
         const flow = {id, title, nodes:[
-          {...makeNode('start','a',0,0), value:'mobile'},
-          {...makeNode(script ? 'script' : 'cmd','b',302,0), value:script || key.slice(4)}
+          {...makeNode('start','a',0,0), value:''},
+          {...makeNode(script ? 'script' : 'cmd','b',302,0), value:script || 'custom:'+line}
         ], edges:[['a','b']]}
         const saved = await store([...data.flows, flow])
         if (!saved) return
@@ -363,6 +346,7 @@ export function EventForm({ data, rule, done, store, saving }) {
         if (!selected?.key) return warn('Workflow saved. Update Synk on Windows to enable triggers.')
         setKey(selected.key)
       }
+      if (list.some(r=>r.enabled && r.event===event && r.ssid===(wifi?ssid:'') && r.flow===selected.flow)) return warn('This trigger already exists.')
       list.push({ ...selected, id: crypto.randomUUID(), enabled: true, event, ssid: wifi ? ssid : '' })
     }
     if (window.Companion.saveEvents(JSON.stringify(list)) === false)
@@ -378,12 +362,12 @@ export function EventForm({ data, rule, done, store, saving }) {
       }}
     >
       <fieldset disabled={saving}>
-      <h3><b>1</b> When my phone…</h3>
+      <h3>When this happens</h3>
       <div className="event-grid">
         {Object.entries(events).map(([k, [title, Icon]]) => (
-          <button type="button" key={k} aria-pressed={event === k} onClick={() => choose(k)}>
+          <button type="button" key={k} aria-label={title} aria-pressed={event === k} onClick={() => choose(k)}>
             <Icon size={20} />
-            {title}
+            {k==='plug'?'Plug in':k==='unplug'?'Unplug':title}
           </button>
         ))}
       </div>
@@ -424,27 +408,28 @@ export function EventForm({ data, rule, done, store, saving }) {
           )}
         </>
       )}
-      <h3><b>2</b> Then on my PC</h3>
-      <select aria-label="PC action or workflow" value={target || label ? key : ''} onChange={e=>{setKey(e.target.value);warn('')}}>
-        <option value="">Choose what to do</option>
-        <optgroup label="PC actions">{Object.entries(tools).map(([id,[text]]) =>
-          <option key={id} value={'cmd:'+id}>{text}</option>)}</optgroup>
-        {!!data.scripts.length && <optgroup label="Approved scripts">{data.scripts.map(s =>
-          <option key={s} value={'script:'+s}>{s}</option>)}</optgroup>}
-        {!!options.length && <optgroup label="Existing workflows">{options.map((t,i) =>
-          <option key={i} value={t.key || ''} disabled={!t.key}>{t.name}{t.desktop ? ' · Windows' : ''}</option>)}</optgroup>}
-      </select>
-      {label && <>
-        <p>{action?.[1] || 'Run this PC-approved script.'}</p>
-        <label>Workflow name (optional)
-          <input maxLength={55} placeholder={label} value={name} onChange={e=>rename(e.target.value)}/>
-        </label>
-      </>}
-      {target?.blocked && <p className="bad">{target.blocked}</p>}
-      {rule && !target && !label && <p>Workflow changed. Review it before enabling again.</p>}
+      <h3>Run on my PC</h3>
+      <div className="event-actions">
+        <button type="button" aria-pressed={custom} onClick={()=>{setKey('custom');warn('')}}><SquareTerminal size={19}/>Custom command</button>
+        {options.filter(t=>t.key && !t.blocked).map(t=>
+          <button type="button" key={t.key} aria-pressed={key===t.key} onClick={()=>{setKey(t.key);warn('')}}><Workflow size={18}/>{t.name}</button>)}
+        {data.scripts.map(s=><button type="button" key={s} aria-pressed={key==='script:'+s} onClick={()=>setKey('script:'+s)}><FileCode2 size={18}/>{s}</button>)}
+      </div>
+      {custom && <div className="custom-fields">
+        {!!saved.length && <label>Use a saved command<select value="" onChange={e=>{
+          const c=saved.find(x=>x.id===e.target.value)
+          if(c){type(c.line);rename(c.name.slice(0,55))}
+        }}><option value="">Choose from My commands</option>{saved.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        <label>Workflow name<input required maxLength={55} value={name} placeholder="Evening backup" onChange={e=>rename(e.target.value)}/></label>
+        <label>CMD command<input required dir="ltr" spellCheck={false} autoCapitalize="none" autoCorrect="off" maxLength={493} placeholder="Enter one Windows command" value={line} onChange={e=>type(e.target.value)}/></label>
+        <small>{line.length>493 ? 'Shorten the command to 493 characters.' : 'Shared with this PC. Keep passwords and tokens out of commands.'}</small>
+      </div>}
+      {rule && !target && !label && <p>Workflow changed. Choose it again to review its steps.</p>}
       {ready && <div className="trigger-preview">
-        <span>{summary}</span><strong><Zap size={16}/>{label || target.name}</strong>
-        <small>Runs automatically without confirmation while the PC is reachable.</small>
+        <span>{summary}</span><strong>{label || target.name}</strong>
+        {custom && <code>{line}</code>}
+        {!!sequence.length && <ol>{sequence.map((step,i)=><li key={i}>{step}</li>)}</ol>}
+        <small>{custom || target?.pending ? 'Before this can run, open Devices on your PC and approve the command.' : 'Runs automatically when the PC is reachable.'}</small>
       </div>}
       {wifi && (
         <p>
@@ -463,7 +448,7 @@ export function EventForm({ data, rule, done, store, saving }) {
         }
       >
         <Zap size={16} />
-        {rule ? 'Save and enable' : 'Enable trigger'}
+        {custom || target?.pending ? 'Save for PC approval' : rule ? 'Save and enable' : 'Enable trigger'}
       </button>
       {rule && (
         <div className="row actions">

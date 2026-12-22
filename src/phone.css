@@ -28,7 +28,7 @@
   width: 25%;
   height: 3px;
   transform: translateX(calc(100% * var(--slot)));
-  background: linear-gradient(90deg, transparent 26%, var(--peach) 26% 74%, transparent 74%);
+  background: none;
   transition: transform 0.29s cubic-bezier(0.18, 0.8, 0.22, 1);
 }
 .handset nav .iconbtn {
@@ -412,7 +412,7 @@
 }
 .device-link {
   padding: 30px 12px 24px;
-  background: radial-gradient(ellipse at 50% 0%, #3a2b26, transparent 78%), #242427;
+  background: #064e48;
   border: 1px solid #403a39;
   border-radius: 20px;
   text-align: center;

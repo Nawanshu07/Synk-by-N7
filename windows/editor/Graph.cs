@@ -18,14 +18,14 @@ partial class App {
     readonly string[] triggers = { "File event", "Daily schedule", "Unlock event", "App launch", "Windows sign-in", "USB device", "Shortcut", "Mobile trigger" };
     readonly string[] verbs = Steps.Titles;
     readonly string[] icons = { "\uE8F4", "\uE823", "\uE785", "\uE7E8", "\uE782", "\uEA8F", "\uE8F4", "\uECAA", "\uE88E", "\uE765", "\uE756","\uE943","\uE8A5","\uE8F4","\uE8C8","\uE77F","\uE916","\uE995","\uE8EA" };
-    readonly string[] colors = { "#FF983F", "#FFB34E", "#B79BFF", "#57D6AE", "#FF8A54", "#FD947A", "#FF983F", "#66DAB4", "#FFC278", "#D6ACFF", "#67DDAC","#FFD370","#FFAB71","#F4C371","#71DFC1","#CCABFF","#FFB34E","#EF92AD","#61D6C2" };
-    static Brush Paint(string hex) { return (Brush)new BrushConverter().ConvertFromString(hex); }
+    readonly string[] colors = { "#974018", "#7D470B", "#643789", "#006552", "#90411D", "#993428", "#974018", "#0C6751", "#854021", "#6E4390", "#0D6954","#845718","#994326","#775510","#125F52","#704497","#7D470B","#952F50","#066255" };
+    static Brush Paint(string hex) { return (Brush)new BrushConverter().ConvertFromString(ThemeColor(hex)); }
     static TextBlock Label(string text, double size, string color) {
         return new TextBlock { Text=text, FontSize=size, Foreground=Paint(color), VerticalAlignment=VerticalAlignment.Center,
             TextTrimming=TextTrimming.CharacterEllipsis };
     }
     TextBlock Icon(int id, double size) {
-        var t = Label(id < 0 ? "\uE710" : icons[id],size,id < 0 ? "#FF9967" : colors[id]);
+        var t = Label(id < 0 ? "\uE710" : icons[id],size,id < 0 ? "#8E4025" : colors[id]);
         t.FontFamily = new FontFamily("Segoe MDL2 Assets");
         t.HorizontalAlignment = HorizontalAlignment.Center;
         return t;
@@ -41,7 +41,7 @@ partial class App {
         if (panel=="Picker") { DisplayMenu(title); return; }
         CloseMenu();
         Get<TextBlock>("Title").Text = title;
-        foreach (var id in new[]{"WorkflowNamePanel","NamePanel","CombinePanel","TriggerPanel","ActionPanel","IfPanel","TestPanel"}) Show(id,id == panel);
+        foreach (var id in new[]{"WorkflowNamePanel","CombinePanel","TriggerPanel","ActionPanel","IfPanel","TestPanel"}) Show(id,id == panel);
         Show("Confirm",panel=="TriggerPanel" || panel=="ActionPanel" || panel=="IfPanel");
         Show("RemoveStep", editing > 0 && editing <= actions.Count);
         Show("Shade",true);

@@ -18,7 +18,7 @@ partial class App {
     Border snapped;
 
     void Wire(Link link) {
-        var brush=Paint(Flow.IsIf(actions,link.From)?(link.Otherwise?No:Yes):"#9F9997");
+        var brush=Paint(Flow.IsIf(actions,link.From)?(link.Otherwise?No:Yes):"#597265");
         var wire=new PathShape {Stroke=brush,StrokeThickness=2.5,IsHitTestVisible=false};
         wires.Add(link,wire);
         Put(wire,0,0);
@@ -53,7 +53,7 @@ partial class App {
         if(length<1 || double.IsNaN(length) || double.IsInfinity(length)) return;
         double width=attaching?3.2:2.6;
         double dash=length/width+1;
-        string color=Flow.IsIf(actions,link.From)?(link.Otherwise?No:Yes):"#FF844F";
+        string color=Flow.IsIf(actions,link.From)?(link.Otherwise?No:Yes):"#B14725";
         var stroke=new PathShape {Data=route,Stroke=Paint(color),StrokeThickness=width,
             StrokeDashArray=new DoubleCollection{dash,dash},StrokeDashCap=PenLineCap.Round,
             IsHitTestVisible=false};
@@ -128,8 +128,8 @@ partial class App {
     }
     void Port(int id,bool input,bool otherwise) {
         bool branch=!input && Flow.IsIf(actions,id);
-        string color=branch?(otherwise?No:Yes):input?"#C9BEB6":"#FF945E";
-        var dot=new Border {Width=17,Height=17,CornerRadius=new CornerRadius(9),Background=Paint("#292629"),
+        string color=branch?(otherwise?No:Yes):input?"#566755":"#A94124";
+        var dot=new Border {Width=17,Height=17,CornerRadius=new CornerRadius(9),Background=Paint("#FFFEEF"),
             BorderBrush=Paint(color),BorderThickness=new Thickness(2),IsHitTestVisible=false};
         if(!input) {
             var plus=Icon(-1,9);plus.Foreground=Paint(color);
@@ -188,7 +188,7 @@ partial class App {
         if(!wireDragged) {
             wireDragged=true;
             if(moving!=null) wires[moving].Opacity=.22;
-            preview=new PathShape {Stroke=Paint(sourceId>=0 && Flow.IsIf(actions,sourceId)?(falsePort?No:Yes):"#FF844F"),
+            preview=new PathShape {Stroke=Paint(sourceId>=0 && Flow.IsIf(actions,sourceId)?(falsePort?No:Yes):"#B14725"),
                 StrokeThickness=2.8,IsHitTestVisible=false};
             Put(preview,0,0);
             System.Windows.Controls.Panel.SetZIndex(preview,3);
@@ -200,9 +200,9 @@ partial class App {
         int to=from<0 && targetId<0?InputNear(pt,sourceId):-1;
         Border next=to<0?null:inputs[to];
         if(next!=snapped) {
-            if(snapped!=null) snapped.Background=Paint("#292629");
+            if(snapped!=null) snapped.Background=Paint("#FFFEEF");
             snapped=next;
-            if(snapped!=null) snapped.Background=Paint("#FF6539");
+            if(snapped!=null) snapped.Background=Paint("#F48E71");
         }
         if(from>=0) preview.Data=ConnectionCurve(from,bottom,fixedInput);
         else if(to>=0) preview.Data=ConnectionCurve(sourceId,falsePort,to);
@@ -218,7 +218,7 @@ partial class App {
         if(wireOwner.IsMouseCaptured) wireOwner.ReleaseMouseCapture();
         if(preview!=null) world.Children.Remove(preview);
         if(moving!=null) wires[moving].Opacity=1;
-        if(snapped!=null) snapped.Background=Paint("#292629");
+        if(snapped!=null) snapped.Background=Paint("#FFFEEF");
         snapped=null;preview=null;moving=null;wireOwner=null;
     }
     void EndWire(object sender,MouseButtonEventArgs e) {

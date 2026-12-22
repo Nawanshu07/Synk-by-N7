@@ -19,7 +19,7 @@
   height: 100dvh;
   overflow: auto;
   background:
-    radial-gradient(ellipse at 68% 21%, #30232a88, transparent 49%), linear-gradient(#19181f, #14141a);
+    #fffef0;
 }
 .pair-body {
   min-height: 100%;
@@ -524,7 +524,7 @@
   color: #ff996f;
 }
 .handset .device-link {
-  background: radial-gradient(ellipse at top, #48302d, transparent 84%), #23232b;
+  background: #064e48;
 }
 .handset .device-route img {
   border: 1px solid #ff856138;
@@ -607,7 +607,7 @@
   height: 100%;
   top: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0, #ff825c20, transparent 70%);
+  background: none;
   transition: transform 0.38s var(--ease);
 }
 .handset > nav::after {
@@ -618,7 +618,7 @@
   height: 3px;
   width: 25%;
   pointer-events: none;
-  background: linear-gradient(to right, transparent 28%, var(--peach) 28% 72%, transparent 72%);
+  background: none;
   transform: translateX(calc(var(--slot) * 100%));
   transition: transform 0.36s var(--ease);
 }
