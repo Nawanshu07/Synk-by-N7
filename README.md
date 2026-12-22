@@ -2,9 +2,9 @@
 
 Build workflows on Windows and run them from Android. Tap **Run** on your phone, or let a charger or Wi-Fi event start a workflow while your PC is awake.
 
-**[Download Windows setup](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.1/Synk-Windows-Setup.exe)** · **[Download Android APK](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.1/Synk-Android.apk)** · [Release 1.1](https://github.com/Nawanshu07/Synk-by-N7/releases/tag/v1.1)
+**[Download Windows setup](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.2/Synk-Windows-Setup.exe)** · **[Download Android APK](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.2/Synk-Android.apk)** · [Release 1.2](https://github.com/Nawanshu07/Synk-by-N7/releases/tag/v1.2)
 
-![Windows editor with Add trigger on the canvas and Devices in the top bar](docs/screens/windows.png)
+![Windows workflow editor with a daily schedule and two notifications](docs/screens/windows.png)
 
 ## Install and pair
 
@@ -14,6 +14,8 @@ Build workflows on Windows and run them from Android. Tap **Run** on your phone,
 4. **Try it** — Open **Flows** on Android. Tap a workflow name to review its steps, then tap **Run**. Keep Synk running on the PC. Closing its window sends it to the tray.
 
 Prefer a local connection? Choose **Same Wi-Fi** before showing the QR. [See connection options](#connect-the-android-app).
+
+If your PC is offline, tap **Retry now** to keep the saved pairing. To connect to another computer, tap **Switch PC** at the bottom and confirm. This removes the old pairing and phone triggers.
 
 ## On your phone
 

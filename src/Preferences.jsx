@@ -32,6 +32,6 @@ export default function Preferences(){
       <p>Text size</p><div className="preference-options">{['small','default','large'].map(size=><button key={size} aria-pressed={prefs.size===size} onClick={()=>update({size})}>{size[0].toUpperCase()+size.slice(1)}</button>)}</div>
       <label className="preference-switch"><span>Animations</span><input type="checkbox" checked={prefs.motion} onChange={e=>update({motion:e.target.checked})}/></label>
     </div>
-    <div className="preferences-card"><h3>About Synk</h3><p>Version 1.1</p><button className="secondary" onClick={()=>update(defaults)}>Reset appearance</button></div>
+    <div className="preferences-card"><h3>About Synk</h3><p>Version 1.2</p><button className="secondary" onClick={()=>update(defaults)}>Reset appearance</button></div>
   </section>
 }

@@ -1,6 +1,6 @@
 {
   "name": "synk",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Personal two-device workflow editor for Windows and phone browsers",
   "main": "src/server.cjs",
   "directories": {

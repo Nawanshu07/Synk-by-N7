@@ -121,10 +121,10 @@ export function TerminalPage({ api, close, lost, cmd, preset }) {
     if (!bridge) return
     const t = new Terminal({
       theme: {
-        background: '#142421',
+        background: '#151419',
         foreground: '#f2f2f5',
-        cursor: '#ff936c',
-        selectionBackground: '#5b4038',
+        cursor: '#c9adff',
+        selectionBackground: '#49375f',
       },
       fontFamily: 'monospace',
       fontSize: 13,

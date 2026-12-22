@@ -199,6 +199,9 @@ partial class App {
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
             window = (Window)LoadThemedXaml(stream);
         window.FontFamily = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"), "./assets/fonts/#Inter Text");
+        var displayFace = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"), "./assets/fonts/#Fraunces");
+        Get<TextBox>("RuleName").FontFamily = displayFace;
+        Get<TextBlock>("Title").FontFamily = displayFace;
         window.Icon = LoadLogo();
         Get<Image>("Brand").Source = LoadLogo("Wordmark");
         Click("Close", () => window.Hide());

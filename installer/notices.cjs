@@ -5,6 +5,7 @@ const sections = [
   'Synk by N7 • Third-party software',
   read('build/node-LICENSE.txt'),
   read('windows/editor/assets/fonts/LICENSE.txt'),
+  read('windows/editor/assets/fonts/Fraunces-OFL.txt'),
   'Microsoft WebView2',
   read('build/wv/LICENSE.txt'),
   read('build/wv/NOTICE.txt'),

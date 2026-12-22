@@ -88,7 +88,7 @@ partial class App {
         string tint=branch?"#6A3B8F":icon<0?"#9A411B":colors[icon];
         string edge=source||empty?"#753D31":branch?"#6F537E":"#435F52";
         var face=new Border {Width=HalfWidth*2,Height=HalfHeight*2,
-            CornerRadius=new CornerRadius(19),BorderBrush=Paint(edge),BorderThickness=new Thickness(1.4),
+            CornerRadius=new CornerRadius(15),BorderBrush=Paint(edge),BorderThickness=new Thickness(1),
             Background=Paint(source?"#FFDCCF":branch?"#EDDEFF":"#FFFFFF")};
         var body=new Grid {Margin=new Thickness(17,0,16,0)};
         face.Child=body;
@@ -98,7 +98,7 @@ partial class App {
         else if(icon==0 || icon==6 || icon==1 || icon==2)
             glyph=new ContentControl {Width=25,Height=25,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Content="icon",
                 ContentTemplate=(DataTemplate)window.FindResource(icon==1?"ClockArt":icon==2?"LockArt":"FolderArt")};
-        body.Children.Add(new Border {Width=36,Height=36,CornerRadius=new CornerRadius(10),Background=Paint("#19"+tint.Substring(1)),
+        body.Children.Add(new Border {Width=36,Height=36,CornerRadius=new CornerRadius(18),Background=Paint("#19"+tint.Substring(1)),
             Child=glyph,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center});
         var labels=new StackPanel {Margin=new Thickness(46,0,branch?39:0,0),VerticalAlignment=VerticalAlignment.Center};
         var caption=Label(title,14,"#23231F");

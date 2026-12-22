@@ -1,0 +1,133 @@
+@font-face {
+  font-family: Fraunces;
+  src: url('./Fraunces.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Shared visual language for the Android shell and the Windows web editor. */
+:root, .workspace, .workspace.handset, .pair-shell, .welcome {
+  --paper:#fffcf8; --ink:#292624; --raised:#fff; --sidebar:#f2ede9;
+  --canvas:#f6f2ef; --dim:#68605e; --line:#e1d9d5;
+  --teal:#7143b6; --green:#29694e; --lilac:#eee4ff; --wire:#94859d;
+  --action:#292624; --on-action:#fffcf8; --feature:#f3eaff;
+  --pearl:#fff0df; --deck:#29252e; --dock-bg:#fffcf8ed;
+  --lift:0 2px 3px #412c2210,0 8px 24px #412c2207;
+  --display:Fraunces,Georgia,serif;
+}
+[data-theme=dark] :is(.workspace,.workspace.handset,.pair-shell,.welcome), :root[data-theme=dark] {
+  --paper:#171619; --ink:#fffcf8; --raised:#242227; --sidebar:#302d34;
+  --canvas:#131216; --dim:#c2b9c6; --line:#403a46; --teal:#c7a6ff;
+  --green:#9ddbbf; --lilac:#463559; --wire:#a798b8;
+  --action:#c9adff; --on-action:#22172d; --feature:#30263e;
+  --pearl:#3b2c29; --deck:#262626; --dock-bg:#26232aed;
+  --lift:0 5px 18px #0002;
+}
+:root[data-theme] :is(.workspace,.workspace.handset,.pair-shell,.welcome) {
+  --quiet:var(--dim); --stroke:var(--line); --panel-line:var(--line);
+  --panel:var(--paper); --night:var(--paper); --pine:var(--teal);
+  --accent:var(--teal); --accent-text:var(--teal); --peach:var(--teal);
+  background:var(--paper); color:var(--ink)
+}
+:root[data-theme] body {background:var(--paper)}
+:root[data-theme] :is(.workspace,.pair-shell,.welcome) :is(h1,h2,h3,.name) {
+  font-family:var(--display); font-weight:550; letter-spacing:-.035em; line-height:1.14;
+  font-variation-settings:'SOFT' 35,'WONK' 1;
+}
+:root[data-theme] .workspace :is(.run-row,.saved-cmd article,.saved-cmd form,.preferences-card,.cmd-zero,.access-list,.item,.cmd-access,.code,.pc-steps>div,.trigger-preview,.island,.node) {
+  color:var(--ink); background:var(--raised); border:1px solid var(--line); border-radius:15px; box-shadow:var(--lift)
+}
+:root[data-theme] .workspace :is(.heading,.sheet,dialog[open],.studio footer .scroll,.studio .mbar) {
+  color:var(--ink); background:var(--paper); border-color:var(--line)
+}
+:root[data-theme] .workspace :is(.sheet,.phone-page,.studio) :is(input:not([type=checkbox],[type=radio]),select,textarea,.search,.saved-cmd code) {
+  background:var(--canvas); border-color:var(--line); color:var(--ink); border-radius:10px
+}
+:root[data-theme] .workspace :is(.sheet,.phone-page,.studio) input::placeholder {color:var(--dim)}
+:root[data-theme] .workspace .library .search input[type=search] {background:transparent;color:inherit;border:0}
+:root[data-theme] .workspace :is(.primary,.secondary,.run-row .run-now), :root[data-theme] .pair-shell :is(.scan-action,.link-action), :root[data-theme] .welcome .primary {
+  border:1px solid transparent; color:var(--on-action); background:var(--action); border-radius:24px; box-shadow:none; font-weight:600
+}
+:root[data-theme] .workspace :is(.secondary,.sheet button.secondary,.preference-options,.heading button), :root[data-theme] .pair-shell .link-action {
+  background:var(--sidebar);color:var(--ink);border-color:var(--line)
+}
+:root[data-theme] .workspace :is(.primary,.secondary,.run-now):hover:not(:disabled) {filter:brightness(1.1);box-shadow:0 0 0 2px var(--teal)}
+:root[data-theme] .workspace :is(.preference-options,.connection-tabs,.event-grid,.event-actions) button[aria-pressed=true] {
+  background:var(--lilac);color:var(--ink);border:1px solid var(--teal)
+}
+:root[data-theme] .handset .flow-home .home-title {margin:30px 0 14px;align-items:center}
+:root[data-theme] .handset .flow-home h2 {font-size:clamp(28px,8.4vw,39px)}
+:root[data-theme] .handset .home-title h3 {font-size:clamp(21px,6vw,27px)}
+:root[data-theme] .handset .home-title .primary {background:var(--lilac);color:var(--ink);padding:10px 13px}
+:root[data-theme] .handset .flow-name {gap:12px}
+:root[data-theme] .handset .flow-name i {border-radius:50%;background:#ffd8bd}
+:root[data-theme] .handset .windows-row .flow-name i {background:#d9caff}
+:root[data-theme] .handset .run-row .run-now {padding:10px 14px}
+:root[data-theme] .handset :is(.delete-flow,.flow-name small,.flow-name span svg,.home-top .link-status svg) {color:var(--dim)}
+:root[data-theme] .workspace.handset .home-top .link-status {color:var(--ink);background:var(--sidebar)}
+:root[data-theme] .home-top span:not(.offline)::before {background:var(--green)}
+:root[data-theme] .workspace :is(.event-new,.terminal-entry,.device-link,.node.start) {
+  background:var(--feature);color:var(--ink);border-radius:16px;border:1px solid var(--line);box-shadow:none
+}
+:root[data-theme] .workspace :is(.event-new,.terminal-entry,.device-link) :is(strong,small,svg,.event-title,.event-options) {color:var(--ink)}
+:root[data-theme] .handset .flow-home .event-new .trigger-sketch {width:clamp(46px,15vw,66px);height:auto;flex-shrink:0;color:var(--ink)}
+:root[data-theme] .handset .event-new:has(.trigger-sketch) {padding:20px 16px;gap:14px}
+:root[data-theme] .handset .trigger-sketch + span {font:540 18px/1.25 var(--display);letter-spacing:-.02em}
+:root[data-theme] .handset .trigger-sketch + span small {font:400 13px/1.45 Inter,sans-serif;color:var(--dim);letter-spacing:normal;margin-top:5px}
+:root[data-theme] .handset .studio header .name {max-width:48%;font-size:clamp(16px,4.7vw,20px)}
+:root[data-theme] .handset .run-row .flow-name small {color:var(--dim)}
+:root[data-theme] .workspace .studio .node .nodebody small {color:var(--dim)}
+:root[data-theme] .handset .flow-home .event-new .trigger-sketch path:first-child {opacity:.95}
+:root[data-theme] .workspace.handset .phone-page .terminal-entry .term-mark svg {color:#292624}
+:root[data-theme] .workspace .event-grid button {background:var(--raised);border-color:var(--line);color:var(--ink)}
+:root[data-theme] .workspace .event-grid button[aria-pressed=true] {background:var(--lilac);border-color:var(--teal)}
+:root[data-theme] .workspace .event-form .trigger-preview {background:var(--pearl)}
+:root[data-theme] .handset > nav {background:var(--dock-bg);border:1px solid var(--line);border-radius:25px;box-shadow:0 6px 24px #130d231a}
+:root[data-theme] .handset > nav::before {border-radius:20px;background:var(--lilac);box-shadow:inset 0 1px 1px #ffffff24}
+:root[data-theme] .handset > nav .iconbtn {color:var(--dim)}
+:root[data-theme] .handset > nav .iconbtn[aria-current=page] {color:var(--ink)}
+:root[data-theme] .workspace .shelf {background:var(--deck);color:#fffcf8;border-right:1px solid #ffffff14}
+:root[data-theme] .workspace .shelf :is(h5,.search input::placeholder) {color:#ccbcd9}
+:root[data-theme] .workspace .shelf .library .search {background:#ffffff0d;border-color:#ffffff29;color:#fffcf8}
+:root[data-theme] .workspace .shelf .search input {color:#fffcf8}
+:root[data-theme] .workspace :is(header .iconbtn,header .name svg,.foot,.island span,.mparent) {color:var(--dim)}
+:root[data-theme] .workspace :is(header .iconbtn:hover,header .active,.foot:hover,.island button:hover,.item:hover) {color:var(--ink);background:var(--sidebar)}
+:root[data-theme] .workspace .node .addport {background:var(--feature);color:var(--teal)}
+:root[data-theme] .workspace .node.start {border-color:var(--teal)}
+:root[data-theme] .workspace :is(.terminal-body,.page-terminal .terminal-intro) {background:#151419;color:#fffcf8}
+:root[data-theme] .page-terminal :is(.terminal-intro h3,.terminal-top strong) {color:#fffcf8}
+:root[data-theme] .pair-shell .pair-sheet {background:var(--raised);color:var(--ink);border-color:var(--line)}
+:root[data-theme] .pair-shell :is(.pair-intro p,.pair-foot,.pair-sheet p) {color:var(--dim)}
+:root[data-theme] .pair-shell .pair-intro h1 {color:var(--ink);font-size:clamp(32px,9vw,43px)}
+:root[data-theme=dark] :is(.home-top img,.pair-brand,.welcome .wordmark,.shelf .wordmark) {filter:brightness(0) invert(1)}
+:root[data-theme=light] :is(.home-top img,.pair-brand,.welcome .wordmark) {filter:brightness(.16)}
+:root[data-theme] .workspace.handset .studio header .name {
+  max-width:none; flex:0 1 auto; padding-inline:2px; gap:4px; font-size:clamp(16px,4.6vw,20px)
+}
+:root[data-theme] .workspace .node .addport {border-color:var(--teal)}
+:root[data-theme] .workspace .node .addport::before {background:var(--teal)}
+:root[data-theme] .workspace .terminal-body .cmd-compose input {background:#25222d;border-color:#594d66;color:#fffcf8}
+:root[data-theme] .workspace .terminal-body .cmd-compose button {color:#d6bfff}
+:root[data-theme] .workspace .sheet .event-form .event-grid button {color:var(--ink)}
+:root[data-theme] .workspace .sheet .event-form .event-grid button[aria-pressed=true] {border-color:var(--teal);background:var(--lilac)}
+
+/* Continue the Windows title bar divider through the shared workspace. */
+.workspace.shared-native .empty-shelf,
+:root[data-theme] .workspace.shared-native .shelf:not(.closed) {
+  box-sizing:border-box; width:var(--synk-sidebar,246px);
+  background:var(--deck); border-right:1px solid #413a4a;
+}
+.workspace.shared-native .empty-shelf {flex:none;align-self:stretch}
+:root[data-theme=dark] .workspace.shared-native :is(.empty-shelf,.shelf:not(.closed)) {border-right-color:#494949}
+:root[data-theme] .workspace.shared-native .shelf.closed {border:0}
+.workspace.shared-native .empty-studio {min-width:0;overflow-wrap:anywhere}
+.welcome.waiting-pc {
+  display:flex;flex-direction:column;align-items:center;box-sizing:border-box;
+  height:100vh;height:100dvh;overflow-y:auto;gap:28px;
+  padding:clamp(24px,16vh,180px) 20px calc(24px + env(safe-area-inset-bottom));
+}
+.waiting-pc section {margin-block:auto;flex:none}
+.waiting-pc .switch-pc {flex:none;width:100%;text-align:center}
+.waiting-pc .switch-pc button {min-height:46px;padding:10px 20px;margin:3px;border-radius:24px}
+.waiting-pc .switch-pc .secondary {background:var(--sidebar);color:var(--ink);border:1px solid var(--line)}
+@media(max-height:520px){.welcome.waiting-pc {padding-top:20px;gap:14px}}

@@ -33,14 +33,14 @@ public class Main extends Activity {
   prefs=getSharedPreferences("hub",MODE_PRIVATE);
   ip=prefs.getString("ip","");pin=prefs.getString("pin","");token=prefs.getString("token","");
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-  getWindow().setStatusBarColor(0xfffffef0);
-  getWindow().setNavigationBarColor(0xfffffef0);
+  getWindow().setStatusBarColor(0xfffffcf8);
+  getWindow().setNavigationBarColor(0xfffffcf8);
   if(token.isEmpty())home("");else editor();
  }
  FrameLayout frame;
  void themeBars(boolean dark){
   runOnUiThread(()->{
-   int color=dark?0xff1b2421:0xfffffef0;
+   int color=dark?0xff171619:0xfffffcf8;
    View decor=getWindow().getDecorView();
    int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
    decor.setSystemUiVisibility(dark ? decor.getSystemUiVisibility() & ~flags : decor.getSystemUiVisibility() | flags);
@@ -50,7 +50,7 @@ public class Main extends Activity {
   });
  }
  void display(View view){
-  frame=new FrameLayout(this);frame.setBackgroundColor(0xfffffef0);
+  frame=new FrameLayout(this);frame.setBackgroundColor(0xfffffcf8);
   frame.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   frame.addView(view);setContentView(frame);
  }
@@ -339,7 +339,7 @@ public class Main extends Activity {
   display(screen);
   FrameLayout host=(FrameLayout)screen.getParent();
   FrameLayout splash=new FrameLayout(this);
-  splash.setBackgroundColor(0xfffffef0);
+  splash.setBackgroundColor(0xfffffcf8);
   splash.setClickable(true);
   ImageView mark=new ImageView(this);
   mark.setImageResource(R.drawable.synk_word);
@@ -353,7 +353,7 @@ public class Main extends Activity {
  }
  WebView localView(){
   WebView web=new WebView(this);
-  web.setBackgroundColor(0xfffffef0);
+  web.setBackgroundColor(0xfffffcf8);
   web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
   web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
   web.setWebViewClient(new WebViewClient(){

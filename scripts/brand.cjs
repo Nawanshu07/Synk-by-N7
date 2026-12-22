@@ -1,4 +1,4 @@
-// Loop artwork is outlined. All sizes share the same silhouette.
+// Use the supplied icon unchanged inside the platform masks. The wordmark is independent.
 const fs = require('node:fs'),
   path = require('node:path')
 const { Resvg } = require('@resvg/resvg-js')
@@ -7,13 +7,15 @@ function save(f, bytes) {
   fs.writeFileSync(f, bytes)
 }
 const read = (f) => fs.readFileSync('brand/' + f + '.svg', 'utf8').trim()
-const icon = read('Synk'),
-  compact = icon,
-  word = read('wordmark')
-const inner = (svg) => svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
+const source = fs.readFileSync('brand/Synk-source.png').toString('base64')
+const artwork = '<image width="1024" height="1024" href="data:image/png;base64,' + source + '"/>'
+const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Synk">' +
+  '<defs><clipPath id="tile"><rect width="1024" height="1024" rx="222"/></clipPath></defs>' +
+  '<g clip-path="url(#tile)">' + artwork + '</g></svg>'
+const compact = icon, word = read('wordmark')
+save('brand/Synk.svg', icon)
 const render = (svg, width) =>
   new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng()
-const symbol = inner(icon).replace(/^<rect[^>]*\/>/, '')
 save('brand/compact.svg', compact)
 const svg = (w, h, art) =>
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
@@ -58,14 +60,14 @@ sizes.forEach((n, i) => {
 })
 save('brand/Synk.ico', Buffer.concat([header, ...pngs]))
 // Leave room for Android's circle, squircle and rounded-square launcher masks.
-const fg = svg(432, 432, '<g transform="translate(60 60) scale(1.21875)">' + symbol + '</g>')
+const fg = svg(432, 432, '<g transform="translate(32 32) scale(0.359375)">' + artwork + '</g>')
 save('android/res/drawable-xxxhdpi/synk_fg.png', render(fg, 432))
 save('android/res/drawable-nodpi/synk_word.png', render(light, 990))
 save(
   'android/res/mipmap-anydpi-v26/synk.xml',
-  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/synk_green"/>\n  <foreground android:drawable="@drawable/synk_fg"/>\n</adaptive-icon>\n',
+  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/synk_purple"/>\n  <foreground android:drawable="@drawable/synk_fg"/>\n</adaptive-icon>\n',
 )
-save('android/res/values/colors.xml', '<resources><color name="synk_green">#133E35</color></resources>\n')
+save('android/res/values/colors.xml', '<resources><color name="synk_purple">#A371F2</color></resources>\n')
 const uri = (x) => 'data:image/svg+xml;base64,' + Buffer.from(x).toString('base64')
 const samples = [160, 96, 64, 48, 32, 24, 16]
   .map(
@@ -101,7 +103,7 @@ main{max-width:1100px;margin:0 auto;padding:4vw 3vw;display:grid;grid-template-c
 section{min-height:300px;display:flex;align-items:center;justify-content:center;background:white}
 a{display:block;width:min(75%,458px)}img{display:block}a img{width:100%}
 .app{grid-row:span 2;flex-direction:column}.app a{width:min(68%,265px)}.app .word{margin-top:28px;width:38%}
-.light{background:#fffef0}.dark{background:#133e35}.sizes{grid-column:1/-1;flex-wrap:wrap;gap:clamp(14px,4vw,50px);align-items:baseline;padding:42px 16px;min-height:0}
+.light{background:#fffcf8}.dark{background:#171619}.sizes{grid-column:1/-1;flex-wrap:wrap;gap:clamp(14px,4vw,50px);align-items:baseline;padding:42px 16px;min-height:0}
 figure{margin:0;text-align:center;color:#655e67;font-size:12px}figcaption{margin-top:14px}
 footer{grid-column:1/-1;display:flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:12px}
 footer a{width:auto;color:inherit;text-underline-offset:4px}

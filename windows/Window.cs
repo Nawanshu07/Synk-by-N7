@@ -11,9 +11,9 @@ using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.2.0")]
 [assembly: System.Reflection.AssemblyCompany("N7")]
 [assembly: System.Reflection.AssemblyTitle("Synk")]
 [assembly: System.Reflection.AssemblyProduct("Synk")]
@@ -183,7 +183,7 @@ partial class App {
             return;
         }
         try {
-            view=new WebView2CompositionControl {DefaultBackgroundColor=darkTheme?System.Drawing.Color.FromArgb(32,39,36):System.Drawing.Color.FromArgb(255,254,239)};
+            view=new WebView2CompositionControl {DefaultBackgroundColor=darkTheme?System.Drawing.Color.FromArgb(23,22,25):System.Drawing.Color.FromArgb(255,252,248)};
             Get<Grid>("PhoneHost").Children.Add(view);
             var uri=await connected;
             var prefix=uri.GetLeftPart(UriPartial.Authority)+"/";

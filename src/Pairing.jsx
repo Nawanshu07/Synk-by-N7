@@ -17,20 +17,20 @@ export function LinkScene() {
     <svg className="link-scene" viewBox="0 0 360 276" fill="none" aria-hidden="true">
       <defs>
         <path id="lead" d="M193 76H132C90 76 88 119 124 130L210 157C252 170 240 212 205 212H110" />
-        <path id="star" d="M0 -7Q0 0 6 0Q0 0 0 7Q0 0 -6 0Q0 0 0 -7" fill="#064e48" stroke="#064e48" />
+        <path id="star" d="M0 -7Q0 0 6 0Q0 0 0 7Q0 0 -6 0Q0 0 0 -7" fill="#7143b6" stroke="#7143b6" />
       </defs>
       <g strokeLinecap="round">
         <path d="M21 160Q8 20 176 25T341 151Q333 239 199 252T21 160Z"
-          stroke="#8aa7a0" strokeDasharray="2 7" strokeWidth="1.2" transform="rotate(-12 180 138)"/>
+          stroke="#ad95bc" strokeDasharray="2 7" strokeWidth="1.2" transform="rotate(-12 180 138)"/>
         <use href="#lead" stroke="#1c1c1a" strokeWidth="12" />
-        <use href="#lead" stroke="#f48e71" strokeWidth="8" />
-        <use href="#lead" className="pulse-wire" stroke="#fffef0" strokeWidth="4" strokeDasharray="15 430" />
+        <use href="#lead" stroke="#ffb891" strokeWidth="8" />
+        <use href="#lead" className="pulse-wire" stroke="#fffcf8" strokeWidth="4" strokeDasharray="15 430" />
       </g>
       <g className="screen-float">
         <g transform="translate(176 36) rotate(-7 76 48)">
           <path
             d="M65 90L61 112L49 116Q44 120 50 121H109Q114 120 108 116L96 112L92 90Z"
-            fill="#ead5ff"
+            fill="#dcc4ff"
             stroke="#1c1c1a"
             strokeWidth="2"
           />
@@ -40,27 +40,27 @@ export function LinkScene() {
             width="153"
             height="98"
             rx="13"
-            fill="#ead5ff"
+            fill="#dcc4ff"
             stroke="#1c1c1a"
             strokeWidth="2.5"
           />
-          <rect x="6" y="6" width="141" height="86" rx="8" fill="#fffef0" />
+          <rect x="6" y="6" width="141" height="86" rx="8" fill="#fffcf8" />
           {[16, 23, 30].map((x) => (
-            <circle key={x} cx={x} cy="16" r="1.85" fill={x === 16 ? '#d45e38' : '#064e48'} />
+            <circle key={x} cx={x} cy="16" r="1.85" fill={x === 16 ? '#d45e38' : '#7143b6'} />
           ))}
           <path d="M6 24H147" stroke="#171a19" opacity=".4" />
-          <path d="M46 57H67M86 57H108" stroke="#064e48" strokeWidth="2" strokeDasharray="3 3" />
+          <path d="M46 57H67M86 57H108" stroke="#7143b6" strokeWidth="2" strokeDasharray="3 3" />
           <rect x="19" y="44" width="26" height="26" rx="7" fill="#fa9177" stroke="#171a19" />
           <Zap x="24" y="49" width="16" height="16" color="#3b1c1c" fill="#3b1c1c" />
-          <rect x="64" y="44" width="26" height="26" rx="7" fill="#ead5ff" stroke="#171a19" />
+          <rect x="64" y="44" width="26" height="26" rx="7" fill="#dcc4ff" stroke="#171a19" />
           <path
             d="M71 53L75 57L71 61M78 61H83"
             stroke="#171a19"
             strokeWidth="1.9"
             strokeLinecap="round"
           />
-          <rect x="108" y="44" width="26" height="26" rx="7" fill="#064e48" stroke="#171a19" />
-          <Check x="113" y="49" width="16" height="16" color="#fffef0" strokeWidth="3" />
+          <rect x="108" y="44" width="26" height="26" rx="7" fill="#7143b6" stroke="#171a19" />
+          <Check x="113" y="49" width="16" height="16" color="#fffcf8" strokeWidth="3" />
         </g>
       </g>
       <g className="phone-float">
@@ -79,14 +79,14 @@ export function LinkScene() {
             width="70"
             height="122"
             rx="15"
-            fill="#ead5ff"
+            fill="#dcc4ff"
             stroke="#1c1c1a"
             strokeWidth="2.7"
           />
-          <rect x="5" y="5" width="60" height="112" rx="11" fill="#064e48" />
+          <rect x="5" y="5" width="60" height="112" rx="11" fill="#7143b6" />
           <rect x="25" y="9" width="20" height="5" rx="3" fill="#100e15" />
-          <rect x="24" y="110" width="22" height="2" rx="1" fill="#fffef0" />
-          <circle cx="35" cy="60" r="27" fill="#064e48" />
+          <rect x="24" y="110" width="22" height="2" rx="1" fill="#fffcf8" />
+          <circle cx="35" cy="60" r="27" fill="#7143b6" />
           <path
             d="M15 51V45Q15 40 20 40H26M44 40H50Q55 40 55 45V51M15 69V75Q15 80 20 80H26M44 80H50Q55 80 55 75V69"
             stroke="#fa9177"
@@ -95,7 +95,7 @@ export function LinkScene() {
           />
           <path
             d="M24 49H33V58H24ZM37 49H46V58H37ZM24 62H33V71H24ZM37 62H41V66H46V71H43V68H37Z"
-            fill="#fffef0"
+            fill="#fffcf8"
           />
           <path
             className="sweep"

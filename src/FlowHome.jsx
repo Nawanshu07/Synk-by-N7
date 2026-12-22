@@ -187,9 +187,13 @@ export function FlowHome({ data, select, show, launch, call, disabled, lost, edi
       </div>
       {!info.rules.length ? (
         <button className="event-new" onClick={() => show({ type: 'event' })}>
-          <i className="event-glyph">
-            <Zap size={20} />
-          </i>
+          <svg className="trigger-sketch" viewBox="0 0 74 70" fill="none" stroke="currentColor"
+            strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M13 36C10 6 57 4 58 34C60 63 16 67 13 36Z" stroke="none" fill="#ffd0ae"/>
+            <path d="M38 13C61 14 65 52 39 56C10 60 5 12 38 13ZM36 7l1-5M18 13l-4-6M9 23l-6-3M8 43l-6 2M19 57l-5 7M35 61v6M51 56l4 5M61 44l7 1"/>
+            <path d="M40 19L24 38L35 36L31 51L48 30L37 32Z" fill="#fff9ee" stroke="#292624"/>
+            <path d="M61 4Q61 15 71 15Q61 15 61 25Q61 15 52 15Q61 15 61 4Z" fill="currentColor"/>
+          </svg>
           <span>
             Run automatically
             <small>Connect a charger or join a Wi‑Fi network.</small>

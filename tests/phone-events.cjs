@@ -49,6 +49,7 @@ async function main() {
       let permission = false
       const read = () => JSON.parse(localStorage.getItem('rules') || '[]')
       window.Companion = {
+        reset: () => {window.switchCount = (window.switchCount || 0) + 1},
         events: () => JSON.stringify({ active: true, rules: read(), location: true, permission }),
         wifiName: () => (permission ? 'Home Wi-Fi' : ''),
         wifiPermission: () => {
@@ -85,6 +86,17 @@ async function main() {
     await p.goto(base)
     await p.getByText('PC offline',{exact:true}).waitFor()
     assert.equal(await p.getByText('Pair again').count(),0)
+    const switchPC = p.getByRole('button', { name: 'Switch PC', exact: true })
+    const rect = await switchPC.boundingBox()
+    assert.ok(Math.abs(rect.x + rect.width/2 - 195) < 2 && rect.y > 700 && rect.y + rect.height <= 844)
+    await shot('offline')
+    await tap('Switch PC')
+    await tap('Cancel')
+    assert.equal(await p.evaluate(()=>window.switchCount || 0),0)
+    await tap('Switch PC')
+    await tap('Switch and pair')
+    assert.equal(await p.evaluate(()=>window.switchCount),1)
+    await tap('Cancel')
     offline=false
     await tap('Retry now')
     await p.locator('.flow-name').first().waitFor()

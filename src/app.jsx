@@ -51,6 +51,7 @@ import './studio.css'
 import './pair17.css'
 import Preferences from './Preferences'
 import './preferences.css'
+import './journal.css'
 import SavedCommands from './SavedCommands'
 const hash = new URLSearchParams(location.hash.slice(1))
 if (location.hash) history.replaceState(null, '', '/')
@@ -1112,16 +1113,20 @@ function App() {
   },[!!data,!!f])
   if (window.Companion && (revoked || !data)) return (
     <main className="welcome waiting-pc">
-      <img className="wordmark" src="/synk.svg" alt="Synk" />
-      <h2>{revoked ? 'PC access unavailable' : lost ? 'PC offline' : 'Connecting to your PC…'}</h2>
-      <p>{revoked ? 'Check phone access in Synk on your PC. Your pairing is saved and Synk will retry.' :
-        lost ? 'Your pairing is saved. Synk will reconnect when your PC is back online.' : 'Using your saved pairing.'}</p>
-      {(lost || revoked) && <button className="primary" onClick={()=>refresh()}>Retry now</button>}
-      {revoked && (forgetting ? <>
-        <p>Forget this PC and remove this phone’s triggers?</p>
-        <button className="secondary" onClick={()=>askForget(false)}>Cancel</button>
-        <button className="danger" onClick={()=>window.Companion.reset()}>Forget pairing</button>
-      </> : <button className="secondary" onClick={()=>askForget(true)}>Forget PC</button>)}
+      <section>
+        <img className="wordmark" src="/synk.svg" alt="Synk" />
+        <h2>{revoked ? 'PC access unavailable' : lost ? 'PC offline' : 'Connecting to your PC…'}</h2>
+        <p>{revoked ? 'Check phone access in Synk on your PC. Your pairing is saved and Synk will retry.' :
+          lost ? 'Your pairing is saved. Synk will reconnect when your PC is back online.' : 'Using your saved pairing.'}</p>
+        {(lost || revoked) && <button className="primary" onClick={()=>refresh()}>Retry now</button>}
+      </section>
+      <div className="switch-pc">
+        {forgetting ? <>
+          <p role="alert">Switching removes the saved pairing and triggers from this phone. You’ll need a QR code or pairing link to connect again.</p>
+          <button className="secondary" onClick={()=>askForget(false)}>Cancel</button>
+          <button className="primary" onClick={()=>window.Companion.reset()}>Switch and pair</button>
+        </> : <button className="secondary" onClick={()=>askForget(true)}>Switch PC</button>}
+      </div>
     </main>
   )
   if (!token || revoked || !data)
@@ -1207,6 +1212,7 @@ function App() {
       )}
       {home && !isPage && <FlowHome editingEvent={m==='event'} {...{data,select,show,launch,call,lost}} disabled={lost||pending||saving}/>}
       {window.Companion && <PairSuccess/>}
+      {nativeShared && !f && !phoneUI && <div className="empty-shelf" aria-hidden="true" />}
       {!devicePanel && !f && !phoneUI && <section className="empty-studio">
         <h2>No workflows yet</h2>
         <button className="primary" onClick={() => show({type:'create'})}>New workflow</button>
