@@ -1,8 +1,26 @@
 # Synk by N7
 
-Build and run workflows between a Windows PC and an Android phone. Your PC hosts the workspace.
+Build workflows on Windows and run them from Android. Tap **Run** on your phone, or let a charger or Wi-Fi event start a workflow while your PC is awake.
 
-![Synk workflow editor](docs/desktop.png)
+**[Download Windows setup](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.1/Synk-Windows-Setup.exe)** · **[Download Android APK](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.1/Synk-Android.apk)** · [Release 1.1](https://github.com/Nawanshu07/Synk-by-N7/releases/tag/v1.1)
+
+![Windows editor with Add trigger on the canvas and Devices in the top bar](docs/screens/windows.png)
+
+## Install and pair
+
+1. **Windows** — Exit any running copy from the tray. Run **Synk-Windows-Setup.exe**, choose **Install**, then **Finish**.
+2. **Android** — Install **Synk-Android.apk** from the release above. A copy also comes with Windows setup under **Devices → Show Android installer**.
+3. **Pair** — On Windows, open **Devices → Internet → Show Android QR**. On your phone, tap **Scan QR code** and scan within two minutes. Keep the code private.
+4. **Try it** — Open **Flows** on Android. Tap a workflow name to review its steps, then tap **Run**. Keep Synk running on the PC. Closing its window sends it to the tray.
+
+Prefer a local connection? Choose **Same Wi-Fi** before showing the QR. [See connection options](#connect-the-android-app).
+
+## On your phone
+
+| Flows | Phone triggers | Saved commands |
+| :--- | :--- | :--- |
+| ![Run a shared or Windows workflow](docs/screens/flows.png) | ![Choose a charger or Wi-Fi event](docs/screens/trigger.png) | ![Run a saved command and view its output](docs/screens/commands.png) |
+| Tap a name to see the steps. | Choose an event and the PC action it starts. | Run inline after PC approval. Use **⋮** to edit or delete. |
 
 ## One Windows app, two workflow libraries
 
@@ -56,18 +74,6 @@ Commands run with the Windows account's permissions. SSH is separate from workfl
 ## Personalize the Windows editor
 
 Drag the sidebar edge or focus the divider and use the arrow keys. Double-click the divider or press Home while it is focused to restore its width. Choose **Aa** beside the logo to preview six fonts and three text sizes. **Reset** restores Inter and the default text size. Preferences are saved locally.
-
-## Install the preview
-
-Download [Windows setup](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.1/Synk-Windows-Setup.exe) or the [Android APK](https://github.com/Nawanshu07/Synk-by-N7/releases/download/v1.1/Synk-Android.apk) from the [1.1 release](https://github.com/Nawanshu07/Synk-by-N7/releases/tag/v1.1).
-
-1. Exit Synk if it is running. Open **Synk-Windows-Setup.exe** and choose **Install**, then **Finish**. You can add a desktop shortcut on the install screen.
-2. Open **Synk** from Start. To install the companion, open **Devices → Show Android installer** or search Start for **Synk Android installer**. The Windows package includes the APK.
-3. Copy **Synk-Android.apk** to your phone and install it. Follow the pairing instructions below.
-
-Use Windows 10 or 11 x64 with .NET Framework 4.8. If Microsoft Edge WebView2 is missing, setup offers to download it. Windows builds are unsigned and the Android preview is debug-signed.
-
-For a portable copy, extract **Extras/Synk-Windows-Portable.zip** and run **Synk.exe** inside the extracted folder. Keep its files together. Both Windows versions use the same local data. Uninstalling leaves workflows and pairing in your Windows profile. Disconnect the phone in Devices first if you want to revoke access.
 
 ## Try a workflow in Shared workflows
 
