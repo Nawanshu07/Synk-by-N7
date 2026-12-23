@@ -1,4 +1,4 @@
-# <img width="1024" height="1024" alt="image" src="https://github.com/user-attachments/assets/55adbc1f-da67-40fd-b3ab-de23306a5715" />
+# <img width="96" height="96" alt="image" src="https://github.com/user-attachments/assets/55adbc1f-da67-40fd-b3ab-de23306a5715" />
 Synk by N7
 
 Build workflows on Windows and run them from Android. Tap **Run** on your phone, or let a charger or Wi-Fi event start a workflow while your PC is awake.
